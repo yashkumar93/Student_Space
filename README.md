@@ -191,4 +191,5 @@ Design and interaction guidelines for this workspace live in `.agents/skills/` a
 - Interaction flows, loading states, and user feedback: [Interaction design](.agents/skills/interaction-design/SKILL.md)
 - Motion audits and implementation plans: [Improve animations](.agents/skills/improve-animations/SKILL.md)
 #   S t u d e n t _ S p a c e  
+ #   S t u d e n t _ S p a c e  
  
