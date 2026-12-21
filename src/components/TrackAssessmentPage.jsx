@@ -12,7 +12,8 @@ const THEORY = createAssessments(4);
 const LAB = createAssessments(3);
 
 export default function TrackAssessmentPage({
-  track, studentName, profileStudent, onSelectAssessment, onBackToLanding, onOpenCoverPageBuilder, onOpenClipboard, theme, onToggleTheme,
+  track, studentName, onSelectAssessment, onBackToLanding, onOpenCoverPageBuilder, onOpenClipboard, theme, onToggleTheme,
+  canManageLinks, onOpenInstructor,
 }) {
   const trackLabel = track === 'genai' ? 'LLM Applications' : 'Frontend Development';
   const sections = [
@@ -28,10 +29,11 @@ export default function TrackAssessmentPage({
       <Navbar
         onBackToHome={onBackToLanding}
         studentName={studentName}
-        profileStudent={profileStudent}
         theme={theme}
         onToggleTheme={onToggleTheme}
         onOpenClipboard={onOpenClipboard}
+        canManageLinks={canManageLinks}
+        onOpenInstructor={onOpenInstructor}
       />
       <main className="wrap portal-track" tabIndex={-1}>
         <header key={track} className="portal-page-intro motion-reveal">

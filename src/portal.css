@@ -74,6 +74,87 @@ button.portal-brand { cursor: pointer; }
   text-align: center;
 }
 
+/* Full-screen navigation */
+.portal-nav-button.portal-menu-trigger,
+.portal-menu-dialog .portal-nav-button {
+  width: auto;
+  padding-inline: .85rem;
+}
+.portal-menu-trigger {
+  background: var(--color-text-primary);
+  border-color: var(--color-text-primary);
+  color: var(--color-bg-canvas);
+}
+.portal-menu-trigger:hover {
+  background: var(--color-text-secondary);
+  border-color: var(--color-text-secondary);
+}
+.portal-menu-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  border: 0;
+  overflow: hidden;
+  background: var(--color-bg-canvas);
+  color: var(--color-text-primary);
+}
+.portal-menu-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  animation: portal-menu-open 360ms cubic-bezier(.2, .9, .2, 1) both;
+}
+.portal-menu-dialog::backdrop { background: var(--color-bg-canvas); }
+html:has(.portal-menu-dialog[open]) { overflow: hidden; scrollbar-gutter: auto; }
+html:has(.portal-menu-dialog[open]) .workspace-side-rays { display: none; }
+.portal-menu-top {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: .65rem;
+  padding: .75rem clamp(1rem, 4vw, 3rem);
+  justify-content: space-between;
+  border-bottom: 1px solid var(--color-border-default);
+}
+.portal-menu-top .portal-brand { font-size: 1.15rem; }
+.portal-menu-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.portal-menu-body .portal-menu-navigation { min-height: 168px; }
+.portal-menu-navigation .flowing-menu__label {
+  font-size: clamp(1.35rem, min(33cqh, 8vw), 5.5rem);
+  font-weight: 700;
+  letter-spacing: -.045em;
+}
+.portal-menu-navigation .flowing-menu__part-text {
+  font-size: clamp(1.5rem, min(30cqh, 8vw), 6rem);
+  font-weight: 600;
+}
+.portal-menu-navigation .flowing-menu__meta {
+  max-width: 12rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@keyframes portal-menu-open {
+  from { transform: translateY(-100%); }
+  to { transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .portal-menu-dialog[open] { animation: none; }
+}
+@media (max-width: 560px) {
+  .portal-menu-navigation .flowing-menu__link { gap: .4rem; padding-inline: .85rem; }
+  .portal-menu-navigation .flowing-menu__meta { display: none; }
+}
+
 .portal-home { padding-block: clamp(1.25rem, 3vw, 2.6rem) 2.5rem; }
 .portal-home > section { padding-block: 0; }
 .portal-hero {

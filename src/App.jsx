@@ -14,6 +14,7 @@ import LabCoverPageBuilder from './components/LabCoverPageBuilder';
 import InstructorDashboard from './components/InstructorDashboard';
 import usePresentations from './lib/usePresentations';
 import useWorkspaceIntro from './lib/useWorkspaceIntro';
+import installClickFeedback from './lib/clickFeedback';
 import {
   clearStoredStudentSession,
   logoutStudent,
@@ -70,6 +71,7 @@ function resolveRouteFromHash(rawHash = '') {
 }
 
 export default function App() {
+  useEffect(installClickFeedback, []);
   const [studentSession, setStudentSession] = useState(null);
   const [checkingSession, setCheckingSession] = useState(() => Boolean(readStoredStudentSession()?.token));
   const studentName = studentSession?.student?.username || '';
@@ -384,6 +386,11 @@ export default function App() {
 
   const guideTrack = guideReturnTrack === 'genai' ? 'genai' : 'assignment';
   const guideBackLabel = guideReturnTrack === 'landing' ? 'Back to workspace' : 'Back to assessments';
+  const navigationActions = {
+    canManageLinks: studentSession?.student?.can_manage_links === true,
+    onOpenInstructor: handleOpenInstructor,
+    onOpenClipboard: ['quizzes', 'presentations'].includes(currentView) ? undefined : () => setShowClipboardModal(true),
+  };
 
   return (
     <div
@@ -409,8 +416,8 @@ export default function App() {
         />
       ) : currentView === 'quizzes' ? (
         <>
-          {!playing && <Navbar onBackToHome={handleBackToLanding} onBackToAssignment={handleBackToLanding}
-            backLabel="Workspace" studentName={studentName} profileStudent={studentSession.student}
+          {!playing && <Navbar {...navigationActions} onBackToHome={handleBackToLanding} onBackToAssignment={handleBackToLanding}
+            backLabel="Workspace" studentName={studentName}
             theme={theme} onToggleTheme={toggleTheme} />}
           <Suspense fallback={pageLoading}>
             <QuizList key={studentSession.token} session={studentSession} onPlaying={setPlaying} onExpired={handleLogout} />
@@ -418,8 +425,8 @@ export default function App() {
         </>
       ) : currentView === 'presentations' ? (
         <>
-          <Navbar onBackToHome={handleBackToLanding} onBackToAssignment={handleBackToLanding}
-            backLabel="Workspace" studentName={studentName} profileStudent={studentSession.student}
+          <Navbar {...navigationActions} onBackToHome={handleBackToLanding} onBackToAssignment={handleBackToLanding}
+            backLabel="Workspace" studentName={studentName}
             theme={theme} onToggleTheme={toggleTheme} />
           <Suspense fallback={pageLoading}>
             <PresentationsPage key={studentSession.token} session={studentSession} {...presentations} />
@@ -427,8 +434,8 @@ export default function App() {
         </>
       ) : currentView === 'student-chat' || currentView === 'polls' ? (
         <>
-          <Navbar onBackToHome={handleBackToLanding} onBackToAssignment={handleBackToLanding}
-            backLabel="Workspace" studentName={studentName} profileStudent={studentSession.student}
+          <Navbar {...navigationActions} onBackToHome={handleBackToLanding} onBackToAssignment={handleBackToLanding}
+            backLabel="Workspace" studentName={studentName}
             theme={theme} onToggleTheme={toggleTheme} />
           <Suspense fallback={pageLoading}>
             {currentView === 'polls'
@@ -438,8 +445,8 @@ export default function App() {
         </>
       ) : currentView === 'profile' ? (
         <>
-          <Navbar onBackToHome={handleBackToLanding} onBackToAssignment={handleBackToLanding}
-            backLabel="Workspace" theme={theme} onToggleTheme={toggleTheme} />
+          <Navbar {...navigationActions} onBackToHome={handleBackToLanding} onBackToAssignment={handleBackToLanding}
+            backLabel="Workspace" studentName={studentName} theme={theme} onToggleTheme={toggleTheme} />
           <Suspense fallback={pageLoading}>
             <ProfilePage key={studentSession.token} session={studentSession} onLogout={handleLogout}
               onSave={changes => {
@@ -453,38 +460,31 @@ export default function App() {
         </>
       ) : currentView === 'instructor' ? (
         <>
-          <Navbar onBackToHome={handleBackToLanding} backLabel="Workspace" studentName={studentName}
-            profileStudent={studentSession.student} theme={theme} onToggleTheme={toggleTheme}
-            canManageLinks={studentSession.student?.can_manage_links === true}
-            onOpenInstructor={handleOpenInstructor} />
+          <Navbar {...navigationActions} onBackToHome={handleBackToLanding} backLabel="Workspace" studentName={studentName}
+            theme={theme} onToggleTheme={toggleTheme} />
           <InstructorDashboard session={studentSession} onLogout={handleLogout} />
         </>
       ) : currentView === 'landing' ? (
         <LandingPage
+          {...navigationActions}
           showIntro={showWorkspaceIntro}
           onSelectTrack={handleSelectTrack}
           onOpenCoverPageBuilder={handleOpenCoverPageBuilder}
-          onOpenClipboard={() => setShowClipboardModal(true)}
           studentName={studentName}
           sessionToken={studentSession?.token}
-          profileStudent={studentSession.student}
           onSessionExpired={handleLogout}
           theme={theme}
           onToggleTheme={toggleTheme}
-          canManageLinks={studentSession.student?.can_manage_links === true}
-          onOpenInstructor={handleOpenInstructor}
         />
       ) : currentView === 'cover-page-builder' ? (
         <>
-          <Navbar
+          <Navbar {...navigationActions}
             onBackToHome={handleBackToLanding}
             onBackToAssessments={coverReturnTrack ? () => handleSelectTrack(coverReturnTrack) : handleBackToLanding}
             backLabel={coverReturnTrack ? 'Back to course' : 'Back to workspace'}
             studentName={studentName}
-            profileStudent={studentSession.student}
             theme={theme}
             onToggleTheme={toggleTheme}
-            onOpenClipboard={() => setShowClipboardModal(true)}
           />
           <main id="top" className="portal-builder" tabIndex={-1}>
             <div className="wrap">
@@ -510,27 +510,24 @@ export default function App() {
         </>
       ) : currentView === 'html-css-track-select' || currentView === 'genai-track-select' ? (
         <TrackAssessmentPage
+          {...navigationActions}
           track={selectedTrack}
           studentName={studentName}
-          profileStudent={studentSession.student}
           onSelectAssessment={(num) => handleSelectAssessment(selectedTrack, num)}
           onBackToLanding={handleBackToLanding}
           onOpenCoverPageBuilder={handleOpenCoverPageBuilder}
-          onOpenClipboard={() => setShowClipboardModal(true)}
           theme={theme}
           onToggleTheme={toggleTheme}
         />
       ) : currentView === 'github-guide' ? (
         <>
-          <Navbar
+          <Navbar {...navigationActions}
             onBackToHome={handleBackToLanding}
             onBackToAssignment={handleBackToAssignment}
             backLabel={guideBackLabel}
             studentName={studentName}
-            profileStudent={studentSession.student}
             theme={theme}
             onToggleTheme={toggleTheme}
-            onOpenClipboard={() => setShowClipboardModal(true)}
           />
           <main id="top" tabIndex={-1}>
             <Suspense fallback={<GuideLoadingFallback />}>
@@ -549,15 +546,13 @@ export default function App() {
         </>
       ) : currentView === 'pdf-guide' ? (
         <>
-          <Navbar
+          <Navbar {...navigationActions}
             onBackToHome={handleBackToLanding}
             onBackToAssignment={handleBackToAssignment}
             backLabel={guideBackLabel}
             studentName={studentName}
-            profileStudent={studentSession.student}
             theme={theme}
             onToggleTheme={toggleTheme}
-            onOpenClipboard={() => setShowClipboardModal(true)}
           />
           <main id="top" tabIndex={-1}>
             <Suspense fallback={<GuideLoadingFallback />}>
@@ -576,14 +571,12 @@ export default function App() {
         </>
       ) : currentView === 'web-lab-report' ? (
         <>
-          <Navbar
+          <Navbar {...navigationActions}
             onBackToHome={handleBackToLanding}
             onBackToAssessments={handleBackToTrackSelect}
             studentName={studentName}
-            profileStudent={studentSession.student}
             theme={theme}
             onToggleTheme={toggleTheme}
-            onOpenClipboard={() => setShowClipboardModal(true)}
           />
           <main id="top" tabIndex={-1}>
             <Suspense fallback={pageLoading}>
@@ -597,14 +590,12 @@ export default function App() {
         </>
       ) : currentView === 'genai-lab-report' ? (
         <>
-          <Navbar
+          <Navbar {...navigationActions}
             onBackToHome={handleBackToLanding}
             onBackToAssessments={handleBackToTrackSelect}
             studentName={studentName}
-            profileStudent={studentSession.student}
             theme={theme}
             onToggleTheme={toggleTheme}
-            onOpenClipboard={() => setShowClipboardModal(true)}
           />
           <main id="top" tabIndex={-1}>
             <Suspense fallback={pageLoading}>
@@ -618,14 +609,12 @@ export default function App() {
         </>
       ) : currentView === 'genai' ? (
         <>
-          <Navbar
+          <Navbar {...navigationActions}
             onBackToHome={handleBackToLanding}
             onBackToAssessments={handleBackToTrackSelect}
             studentName={studentName}
-            profileStudent={studentSession.student}
             theme={theme}
             onToggleTheme={toggleTheme}
-            onOpenClipboard={() => setShowClipboardModal(true)}
           />
           <main id="top" tabIndex={-1}>
             <Suspense fallback={pageLoading}>
@@ -646,14 +635,12 @@ export default function App() {
         </>
       ) : (
         <>
-          <Navbar
+          <Navbar {...navigationActions}
             onBackToHome={handleBackToLanding}
             onBackToAssessments={handleBackToTrackSelect}
             studentName={studentName}
-            profileStudent={studentSession.student}
             theme={theme}
             onToggleTheme={toggleTheme}
-            onOpenClipboard={() => setShowClipboardModal(true)}
           />
           <main id="top" tabIndex={-1}>
             <Hero
