@@ -1,5 +1,21 @@
 import { callSessionRpc, readStoredStudentSession, saveStoredStudentSession } from './supabase';
 
+const eventLabels = {
+  fullscreen: 'Left fullscreen',
+  hidden: 'Quiz tab hidden',
+  blur: 'Quiz window lost focus',
+  reconnect: 'Reopened the quiz session',
+  copy: 'Copy attempted',
+  cut: 'Cut attempted',
+  paste: 'Paste attempted',
+  shortcut: 'Blocked keyboard shortcut',
+  away: 'Away from the quiz for 30 seconds',
+  contextmenu: 'Context menu opened',
+  connection: 'Connection interrupted',
+};
+
+export const quizEventLabel = (event) => eventLabels[event] || event;
+
 export async function quizRpc(session, action, payload) {
   const { data, error } = await callSessionRpc(
     'quiz_' + action,

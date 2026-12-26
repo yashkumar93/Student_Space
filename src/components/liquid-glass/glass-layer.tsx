@@ -560,8 +560,12 @@ export function GlassLayer({
     const canvas = canvasRef.current
     const host = canvas?.parentElement
     const ctx = canvas?.getContext('2d')
-    const engine = disabled ? null : getGlassEngine()
-    if (!canvas || !host || !ctx || !engine) return
+    if (!canvas || !host || !ctx || disabled) return
+
+    let disposed = false
+    let cleanup: (() => void) | undefined
+    let timer = 0
+    const mount = (engine: NonNullable<ReturnType<typeof getGlassEngine>>) => {
 
     const clear = material === 'clear'
     let w = 0
@@ -1320,6 +1324,23 @@ export function GlassLayer({
       pulseRef.current = null
       nodRef.current = null
       unlit()
+    }
+    }
+
+    const frameId = requestAnimationFrame(() => {
+      if (disposed) return
+      timer = window.setTimeout(() => {
+        if (disposed) return
+        const engine = getGlassEngine()
+        if (engine) cleanup = mount(engine)
+      }, 0)
+    })
+
+    return () => {
+      disposed = true
+      cancelAnimationFrame(frameId)
+      clearTimeout(timer)
+      cleanup?.()
     }
   }, [material, backdrop, live, roomX, roomY, fixedWidth, except, trigger, disabled, swell, pull])
 

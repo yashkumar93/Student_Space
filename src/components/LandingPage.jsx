@@ -4,7 +4,7 @@ import Navbar from './Navbar';
 import TechText from './TechText';
 import useWorkspaceIntro from '../lib/useWorkspaceIntro';
 import {
-  fetchDbLinks,
+  fetchDbLinkCount,
   isStudentAuthError,
   isSupabaseConfigured,
   subscribeToClipboardBroadcast,
@@ -45,13 +45,13 @@ export default function LandingPage({
 
     async function refreshCount() {
       const request = ++requestId;
-      const { data, error } = await fetchDbLinks(sessionToken);
+      const { data, error } = await fetchDbLinkCount(sessionToken);
       if (!active || request !== requestId) return;
       if (isStudentAuthError(error)) {
         onSessionExpired?.();
         return;
       }
-      if (data) setClipboardCount(data.length);
+      if (!error) setClipboardCount(data);
     }
 
     function handleNewDrop(payload) {
@@ -100,6 +100,8 @@ export default function LandingPage({
               aria-hidden="true"
               starColors={STAR_COLORS}
               mouseInteraction={false}
+              clickWarp={false}
+              intro={showIntro}
               lightMode={theme !== 'dark'}
               opacity={theme === 'dark' ? 0.85 : 0.65}
               dpr={1}

@@ -86,9 +86,14 @@ export default function PollsPage({ session, onExpired }) {
   }, [session.token, revision]);
 
   useEffect(() => {
-    const tick = setInterval(() => setNow(Date.now() + clockOffset), 500);
-    return () => clearInterval(tick);
-  }, [clockOffset]);
+    const nearest = polls?.reduce((first, poll) => {
+      const deadline = Date.parse(poll.closes_at);
+      return deadline > now ? Math.min(first, deadline) : first;
+    }, Infinity);
+    if (!Number.isFinite(nearest)) return;
+    const tick = setTimeout(() => setNow(Date.now() + clockOffset), Math.max(0, nearest - Date.now() - clockOffset));
+    return () => clearTimeout(tick);
+  }, [clockOffset, polls, now]);
 
   async function submit(name, args, success) {
     if (busy) return false;

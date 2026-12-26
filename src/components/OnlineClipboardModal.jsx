@@ -77,6 +77,7 @@ export default function OnlineClipboardModal({ isOpen, onClose, studentName, can
 
   // Fetch the classroom feed
   useEffect(() => {
+    if (!isOpen) return;
     let isMounted = true;
 
     if (!sessionToken) {
@@ -109,8 +110,8 @@ export default function OnlineClipboardModal({ isOpen, onClose, studentName, can
     }
 
     loadData();
-    const recheck = () => { if (isOpen) void loadData(true); };
-    const timer = isOpen ? setInterval(recheck, 7000) : null;
+    const recheck = () => { if (!document.hidden) void loadData(true); };
+    const timer = setInterval(recheck, 7000);
     window.addEventListener('focus', recheck);
 
     // Subscribe to lightweight sync notifications and re-fetch through authenticated RPC

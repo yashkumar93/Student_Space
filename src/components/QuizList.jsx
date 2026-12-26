@@ -1,10 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, CircleCheck, Clock3, FileCheck2, Plus, X } from 'lucide-react';
 import { answerStore, formatDate, pendingFor, quizRpc, removePending, systemChecks } from '../lib/quiz';
 import QuizPlayer from './QuizPlayer';
-import QuizBuilder from './QuizBuilder';
-import QuizMonitor from './QuizMonitor';
 import './Quiz.css';
+
+const QuizBuilder = lazy(() => import('./QuizBuilder'));
+const QuizMonitor = lazy(() => import('./QuizMonitor'));
+const loadingQuiz = <p className="wrap" role="status">Loading quiz…</p>;
 
 function CheckIn({ quiz, session, onStart, back }) {
   const [checks, setChecks] = useState(systemChecks);
@@ -34,11 +36,16 @@ function CheckIn({ quiz, session, onStart, back }) {
               const result = await quizRpc(session, 'save_answer', {
                 attempt: quiz.attempt,
                 secret,
+                generation: row.generation || 0,
                 ...row.data,
               });
               await removePending(row.key);
               if (result.submitted) break;
             } catch (error) {
+              if (error.code === 'PZ005') {
+                await removePending(row.key);
+                continue;
+              }
               if (error.code === 'PZ002') break;
               throw error;
             }
@@ -46,7 +53,12 @@ function CheckIn({ quiz, session, onStart, back }) {
       }
       const run = await quizRpc(session, 'start', { quiz: quiz.id });
       if (!run.submitted) sessionStorage.setItem('quiz-active-' + run.attempt, run.secret);
-      const pending = await pendingFor(run.attempt);
+      const stored = await pendingFor(run.attempt);
+      const pending = [];
+      for (const row of stored) {
+        if ((row.generation || 0) === (run.generation || 0)) pending.push(row);
+        else if ((row.generation || 0) < (run.generation || 0)) await removePending(row.key);
+      }
       if (!run.submitted)
         for (const row of pending) {
           if (
@@ -146,11 +158,25 @@ export default function QuizList({ session, onPlaying, onExpired }) {
     };
   }, [session.token, revision]);
   useEffect(() => {
+    if (selected || !data || data.admin) return;
+    const active = data.quizzes.filter((q) => !q.ended_at && !q.submitted && (q.attempt || Date.parse(q.closes) > Date.parse(data.now)));
+    if (!active.length) return;
+    const timer = setTimeout(() => reload((n) => n + 1), active.some((q) => q.locked) ? 5000 : 15000);
+    return () => clearTimeout(timer);
+  }, [data, selected]);
+  useEffect(() => {
     if (run || selected) return;
-    const offset = Date.parse(data?.now) - Date.now();
-    const clock = setInterval(() => setNow(Date.now() + offset), 1000);
-    return () => clearInterval(clock);
-  }, [data, run, selected]);
+    const next = data?.quizzes.reduce((nearest, quiz) => {
+      if (quiz.ended_at || quiz.submitted) return nearest;
+      const opens = Date.parse(quiz.opens);
+      const closes = Date.parse(quiz.closes);
+      return Math.min(nearest, opens > now ? opens : Infinity, closes > now ? closes : Infinity);
+    }, Infinity);
+    if (!Number.isFinite(next)) return;
+    const started = Date.now();
+    const clock = setTimeout(() => setNow(now + Date.now() - started), Math.min(next - now, 2147483647));
+    return () => clearTimeout(clock);
+  }, [data, run, selected, now]);
   useEffect(
     () => () => {
       onPlaying(false);
@@ -177,11 +203,11 @@ export default function QuizList({ session, onPlaying, onExpired }) {
       ) : !data ? (
         <p role="status">Loading quizzes…</p>
       ) : selected && admin ? (
-        selected.published ? (
+        <Suspense fallback={loadingQuiz}>{selected.published ? (
           <QuizMonitor quiz={selected} {...{ session, back }} />
         ) : (
           <QuizBuilder quiz={selected} bank={data.bank} {...{ session, back }} />
-        )
+        )}</Suspense>
       ) : selected ? (
         <CheckIn
           quiz={selected}
@@ -227,13 +253,13 @@ export default function QuizList({ session, onPlaying, onExpired }) {
           <div className="q-list">
             {data.quizzes.map((q) => {
               const open = Date.parse(q.opens) <= now,
-                closed = Date.parse(q.closes) <= now;
+                closed = !!q.ended_at || Date.parse(q.closes) <= now;
               const status = !q.published
                 ? 'Draft'
-                : q.submitted
+                : q.ended_at ? 'Ended' : q.submitted
                   ? 'Submitted'
                   : q.attempt
-                    ? 'In progress'
+                    ? q.locked ? 'Locked by instructor' : 'In progress'
                     : closed
                       ? 'Closed'
                       : open
@@ -246,7 +272,7 @@ export default function QuizList({ session, onPlaying, onExpired }) {
                 : q.submitted
                   ? 'Receipt'
                   : q.attempt
-                    ? 'Resume'
+                    ? q.locked ? '' : 'Resume'
                     : open && !closed
                       ? 'Get ready'
                       : '';
@@ -265,7 +291,7 @@ export default function QuizList({ session, onPlaying, onExpired }) {
                       <p>
                         {q.submitted
                           ? 'Submitted ' + formatDate(q.submitted)
-                          : q.attempt
+                          : q.ended_at ? 'Ended ' + formatDate(q.ended_at) : q.attempt
                             ? 'Deadline ' + formatDate(q.deadline)
                             : (open ? 'Closes ' : 'Opens ') + formatDate(open ? q.closes : q.opens)}
                       </p>

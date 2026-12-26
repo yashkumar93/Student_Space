@@ -1702,23 +1702,37 @@ function createEngine(): GlassEngine | null {
     gl.compileShader(s)
     return s
   }
+  const parallel = gl.getExtension('KHR_parallel_shader_compile')
   const vs = compile(gl.VERTEX_SHADER, VERTEX)
   const fs = compile(gl.FRAGMENT_SHADER, FRAGMENT)
   const program = gl.createProgram()
   if (!vs || !fs || !program) return null
+  const attr = 0
   gl.attachShader(program, vs)
   gl.attachShader(program, fs)
+  gl.bindAttribLocation(program, attr, 'a')
   gl.linkProgram(program)
-  // A shader's own status is asked for only when linking fails: every such question waits for
-  // the GPU, and a program that linked has answered it.
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    for (const s of [vs, fs]) if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.warn('[liquid-glass] shader failed to compile', gl.getShaderInfoLog(s))
-    return null
+  let programReady = !parallel
+  let frostPassAt: WebGLUniformLocation | null = null
+  const bindProgram = () => {
+    gl.useProgram(program)
+    gl.uniform1i(gl.getUniformLocation(program, 'uBack'), 0)
+    gl.uniform1i(gl.getUniformLocation(program, 'uFront'), 1)
+    gl.uniform1i(gl.getUniformLocation(program, 'uAround'), 2)
+    gl.uniform1i(gl.getUniformLocation(program, 'uFrostPic'), 3)
+    frostPassAt = gl.getUniformLocation(program, 'uFrostPass')
+    programReady = true
   }
-  gl.useProgram(program)
+  // Use KHR_parallel_shader_compile when available so shader translation never blocks first paint.
+  if (programReady) {
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      for (const s of [vs, fs]) if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.warn('[liquid-glass] shader failed to compile', gl.getShaderInfoLog(s))
+      return null
+    }
+    bindProgram()
+  }
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
-  const attr = gl.getAttribLocation(program, 'a')
   gl.enableVertexAttribArray(attr)
   gl.vertexAttribPointer(attr, 2, gl.FLOAT, false, 0, 0)
 
@@ -2016,9 +2030,6 @@ function createEngine(): GlassEngine | null {
   const POINTER_NEAR = { reach: 48, after: 600 }
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
-  gl.uniform1i(gl.getUniformLocation(program, 'uBack'), 0)
-  gl.uniform1i(gl.getUniformLocation(program, 'uFront'), 1)
-  gl.uniform1i(gl.getUniformLocation(program, 'uAround'), 2)
   /**
    * The frost's own pass. Frost is 32 readings of the page for every pixel of the glass, most of
    * what the GPU does for a frosted card. From `area` device px of glass up, and where the frost
@@ -2031,8 +2042,6 @@ function createEngine(): GlassEngine | null {
    * frosts by a different amount at every point, and keeps the one pass too.
    */
   const FROST_PASS = { area: 150_000, sigma: 5, texel: 2.5, most: 3 }
-  gl.uniform1i(gl.getUniformLocation(program, 'uFrostPic'), 3)
-  const frostPassAt = gl.getUniformLocation(program, 'uFrostPass')
   /** What uFrostPass.x holds now. */
   let frostPassHeld = 0
   const frostPic = { tex: null as WebGLTexture | null, fbo: null as WebGLFramebuffer | null, w: 0, h: 0, broken: false }
@@ -3109,6 +3118,22 @@ function createEngine(): GlassEngine | null {
     if (dead) return
     const dt = last ? Math.min((now - last) / 1000, 1 / 30) : 1 / 60
     last = now
+    if (!programReady && parallel) {
+      if (!gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR)) {
+        stepDrivers(dt)
+        wake()
+        return
+      }
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+        dead = true
+        for (const s of [vs, fs]) if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.warn('[liquid-glass] shader failed to compile', gl.getShaderInfoLog(s))
+        for (const v of views) v.lost()
+        engine = undefined
+        return
+      }
+      bindProgram()
+      for (const v of views) v.dirty = true
+    }
     const still = reduced.matches
     const target = pointer.active && !still ? 1 : 0
     const before = pointer.mix

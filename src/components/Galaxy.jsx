@@ -307,14 +307,21 @@ const Galaxy = ({
   useEffect(() => {
     const container = containerRef.current;
     const canvas = canvasRef.current;
-    const gl = canvas?.getContext('webgl2', {
-      alpha: true,
-      premultipliedAlpha: true,
-      antialias: false,
-      depth: false,
-      stencil: false
-    });
-    if (!container || !canvas || !gl) return undefined;
+    if (!container || !canvas) return undefined;
+
+    let disposed = false;
+    let cleanup;
+    let timer = 0;
+
+    const init = () => {
+      const gl = canvas.getContext('webgl2', {
+        alpha: true,
+        premultipliedAlpha: true,
+        antialias: false,
+        depth: false,
+        stencil: false
+      });
+      if (!gl) return undefined;
 
     const parallel = gl.getExtension('KHR_parallel_shader_compile');
     const programs = new Map();
@@ -574,6 +581,21 @@ const Galaxy = ({
       gl.deleteBuffer(buffer);
       gl.deleteVertexArray(vao);
       if (!canvas.isConnected) gl.getExtension('WEBGL_lose_context')?.loseContext();
+    };
+    };
+
+    const frameId = requestAnimationFrame(() => {
+      if (disposed) return;
+      timer = window.setTimeout(() => {
+        if (!disposed) cleanup = init();
+      }, 0);
+    });
+
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(frameId);
+      clearTimeout(timer);
+      cleanup?.();
     };
   }, []);
 

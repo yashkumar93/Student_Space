@@ -25,16 +25,12 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
-        manualChunks: {
-          'vendor-react': ['react', 'react-dom'],
-          'vendor-supabase': ['@supabase/supabase-js'],
-          'vendor-dicebear': ['@dicebear/core', '@dicebear/notionists'],
-          'vendor-motion': ['motion'],
-          'vendor-gsap': ['gsap'],
-          'vendor-jspdf': ['jspdf'],
-          'vendor-html2canvas': ['html2canvas'],
-          'vendor-pdf-lib': ['pdf-lib'],
-          'vendor-ui': ['lucide-react'],
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (/[\\/](react|react-dom|scheduler)[\\/]/.test(id)) return 'vendor-react';
+          if (id.includes('@supabase')) return 'vendor-supabase';
+          if (id.includes('lucide-react')) return 'vendor-ui';
+          return undefined;
         },
       },
     },

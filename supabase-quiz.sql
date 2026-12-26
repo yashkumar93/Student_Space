@@ -24,6 +24,7 @@ create table if not exists private.quizzes (
   published boolean not null default false,
   monitor_topic uuid not null default gen_random_uuid()
 );
+alter table private.quizzes add column if not exists ended_at timestamptz;
 create table if not exists private.quiz_attempts (
   id uuid primary key default gen_random_uuid(),
   quiz uuid not null references private.quizzes,
@@ -34,12 +35,16 @@ create table if not exists private.quiz_attempts (
   violations int not null default 0, last_count timestamptz, away_since timestamptz,
   submitted timestamptz, reason text, score numeric
 );
+alter table private.quiz_attempts add column if not exists locked boolean not null default false;
+alter table private.quiz_attempts add column if not exists lock_generation int not null default 0;
 create index if not exists quiz_pending on private.quiz_attempts(student,deadline) where submitted is null;
+create index if not exists quiz_attempts_active_quiz on private.quiz_attempts(quiz) where submitted is null;
 create table if not exists private.quiz_answers (
   attempt uuid references private.quiz_attempts, question uuid references private.quiz_questions,
   value jsonb, review boolean not null, version bigint not null, saved timestamptz not null default now(),
   primary key(attempt,question)
 );
+create index if not exists quiz_answers_valued_idx on private.quiz_answers(attempt) where value is not null;
 create table if not exists private.quiz_violations (
   attempt uuid not null references private.quiz_attempts, event text not null,
   logged timestamptz not null default now(), counted boolean not null
@@ -49,6 +54,7 @@ create table if not exists private.quiz_audit_log (
   actor bigint not null references public.students, action text not null, quiz uuid references private.quizzes,
   student bigint references public.students, detail text not null, logged timestamptz not null default now()
 );
+create index if not exists quiz_audit_quiz_idx on private.quiz_audit_log(quiz,logged desc);
 create table if not exists private.quiz_limits (
   student bigint primary key references public.students, bucket timestamptz, requests int
 );
@@ -112,6 +118,16 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION public.get_class_link_count(p_session_token text)
+RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
+BEGIN
+  PERFORM private.quiz_tool_user(p_session_token);
+  RETURN (SELECT count(*) FROM public.class_links);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.get_class_link_count(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_class_link_count(text) TO anon,authenticated;
+
 CREATE OR REPLACE FUNCTION public.read_student_chat(p_session_token text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 BEGIN
@@ -169,12 +185,17 @@ end $$;
 -- Option indices are zero based. Multiple selections are stored in canonical order.
 create or replace function private.quiz_normalize(kind text, options jsonb, val jsonb)
 returns jsonb language plpgsql immutable set search_path=pg_catalog as $$
-declare selected jsonb;
+declare selected jsonb; len int; num numeric;
 begin
   if kind='numeric' then
     if jsonb_typeof(val)='number' then return val; end if;
   elsif jsonb_typeof(val)='array' and jsonb_array_length(val) between 1 and 10 then
-    select jsonb_agg(distinct n order by n) into selected from generate_series(0,jsonb_array_length(options)-1) n
+    len := jsonb_array_length(options);
+    if jsonb_array_length(val)=1 and jsonb_typeof(val->0)='number' then
+      num := (val->>0)::numeric;
+      if num>=0 and num<len and num=trunc(num) then return jsonb_build_array(num::int); end if;
+    end if;
+    select jsonb_agg(distinct n order by n) into selected from generate_series(0,len-1) n
       where val @> to_jsonb(n);
     if jsonb_array_length(selected)=jsonb_array_length(val) and (kind='multiple' or jsonb_array_length(val)=1)
       then return selected; end if;
@@ -239,12 +260,15 @@ end $$;
 create or replace function private.quiz_finish(aid uuid, why text) returns void
 language plpgsql set search_path=pg_catalog as $$
 begin
-  update private.quiz_attempts a set submitted=now(),reason=why,away_since=null,
+  update private.quiz_attempts a set submitted=now(),reason=why,away_since=null,locked=false,
     score=(select coalesce(sum(case when ans.value=k.solution then b.marks else -q.penalty end),0)
       from private.quiz_answers ans join private.quiz_questions b on b.id=ans.question
       join private.quiz_answer_keys k on k.question=b.id where ans.attempt=a.id and ans.value is not null)
     from private.quizzes q where a.id=aid and a.submitted is null and a.quiz=q.id;
-  if found then perform private.quiz_ping((select quiz from private.quiz_attempts where id=aid)); end if;
+  -- Ending the whole quiz sends one monitor refresh after all attempts are final.
+  if found and why<>'Ended by instructor' then
+    perform private.quiz_ping((select quiz from private.quiz_attempts where id=aid));
+  end if;
 end $$;
 
 create or replace function private.quiz_event(aid uuid, kind text, stamp timestamptz default now())
@@ -252,7 +276,7 @@ returns void language plpgsql set search_path=pg_catalog as $$
 declare a private.quiz_attempts; counts boolean;
 begin
   select * into a from private.quiz_attempts where id=aid for update;
-  if a.submitted is not null or stamp>a.deadline then return; end if;
+  if a.submitted is not null or a.locked or stamp>a.deadline then return; end if;
   counts := kind not in ('contextmenu','connection') and
     (a.last_count is null or stamp>=a.last_count+interval '3 seconds');
   insert into private.quiz_violations values(aid,kind,stamp,counts);
@@ -303,15 +327,18 @@ create or replace function public.quiz_list(p_session_token text) returns jsonb
 language plpgsql security definer set search_path=pg_catalog as $$
 declare uid bigint := private.quiz_user(p_session_token); admin boolean := private.can_manage_links(uid); aid uuid;
 begin
-  for aid in select id from private.quiz_attempts where student=uid and submitted is null loop
+  for aid in select id from private.quiz_attempts where student=uid and submitted is null
+    and (violations>=6 or away_since is not null or now()>=deadline+interval '60 seconds') loop
     perform private.quiz_tick(aid);
   end loop;
   return jsonb_build_object('now',now(),'admin',admin,
     'quizzes',coalesce((select jsonb_agg(jsonb_build_object(
       'id',q.id,'title',q.title,'published',q.published,'minutes',q.minutes,
-      'opens',q.opens,'closes',q.closes,'violation_limit',6,'penalty',q.penalty,
+      'opens',q.opens,'closes',q.closes,'ended_at',q.ended_at,'violation_limit',6,'penalty',q.penalty,
       'count',cardinality(q.questions),
-      'attempt',a.id,'deadline',a.deadline,'submitted',a.submitted,'reason',a.reason,
+      'attempt',a.id,'deadline',a.deadline,'submitted',a.submitted,'reason',a.reason,'locked',a.locked,
+      'last_violation',case when a.reason='Violation limit' then (select event from private.quiz_violations
+        where attempt=a.id and counted order by logged desc limit 1) end,
       'extra',coalesce(ad.minutes,0))
       || case when admin then jsonb_build_object('ids',q.questions,'total',(select sum(marks) from private.quiz_questions where id=any(q.questions))) else '{}'::jsonb end
       order by (a.id is not null and a.submitted is null) desc,q.closes>now() desc,q.opens desc)
@@ -328,40 +355,58 @@ declare
   uid bigint := private.quiz_user(token);
   a private.quiz_attempts; q private.quizzes; b private.quiz_questions;
   question_id uuid := (payload->>'question')::uuid;
-  secret text; expires timestamptz; result jsonb := '{}'; val jsonb;
+  secret text; secret_hash bytea; expires timestamptz; result jsonb := '{}'; val jsonb;
   extra int; event_type text := payload->>'event';
+  need_reload boolean := false;
 begin
   if private.can_manage_links(uid) then raise exception 'Use the instructor preview.'; end if;
   if op='start' then
-    select * into strict q from private.quizzes where id=(payload->>'quiz')::uuid and published;
+    select * into q from private.quizzes where id=(payload->>'quiz')::uuid and published for share;
+    if not found then raise exception 'This quiz is no longer available.' using errcode='PZ004'; end if;
     select * into a from private.quiz_attempts where student=uid and quiz=q.id for update;
     secret := encode(extensions.gen_random_bytes(32),'hex');
+    secret_hash := extensions.digest(secret,'sha256');
     if a.id is null then
+      if q.ended_at is not null then raise exception 'Your instructor has ended this quiz.'; end if;
       if now()<q.opens or now()>=q.closes then raise exception 'This quiz is outside its scheduled window.'; end if;
       select minutes into extra from private.quiz_adjustments where student=uid and quiz=q.id;
       -- Persist the permutation once. Option display order uses the same attempt's ID.
-      insert into private.quiz_attempts(quiz,student,questions,deadline)
-        values(q.id,uid,array(select x from unnest(q.questions) x order by random()),
+      insert into private.quiz_attempts(quiz,student,token_hash,questions,deadline)
+        values(q.id,uid,secret_hash,array(select x from unnest(q.questions) x order by random()),
           least(q.closes,now()+make_interval(mins=>q.minutes))+make_interval(mins=>coalesce(extra,0)))
         returning * into a;
       perform private.quiz_ping(q.id);
     else
-      perform private.quiz_tick(a.id);
-      if a.token_hash is not null then perform private.quiz_event(a.id,'reconnect'); end if;
+      if a.submitted is null and (a.violations>=6 or a.away_since is not null or now()>=a.deadline+interval '60 seconds') then
+        perform private.quiz_tick(a.id);
+        select * into a from private.quiz_attempts where id=a.id;
+      end if;
+      if a.submitted is null then
+        if a.locked then raise exception 'Your instructor has locked this attempt. The timer is running.' using errcode='PZ003'; end if;
+        if a.token_hash is not null then perform private.quiz_event(a.id,'reconnect'); end if;
+        update private.quiz_attempts set token_hash=secret_hash,away_since=null,last_seen=now()
+          where id=a.id and submitted is null;
+        select * into a from private.quiz_attempts where id=a.id;
+      end if;
     end if;
-    update private.quiz_attempts set token_hash=extensions.digest(secret,'sha256'),away_since=null,last_seen=now()
-      where id=a.id and submitted is null;
-    result := jsonb_build_object('secret',secret,'questions',a.questions,'answers',
+    result := jsonb_build_object('secret',secret,'generation',a.lock_generation,'questions',a.questions,'answers',
       coalesce((select jsonb_object_agg(question,jsonb_build_object('value',value,'version',version,'review',review))
       from private.quiz_answers where attempt=a.id),'{}'::jsonb));
   else
-    select * into a from private.quiz_attempts where id=(payload->>'attempt')::uuid and student=uid
-      and token_hash=extensions.digest(payload->>'secret','sha256') for update;
-    if not found then raise exception 'This attempt was resumed elsewhere. Return to Quizzes.' using errcode='PZ002'; end if;
-    perform private.quiz_tick(a.id);
+    select * into a from private.quiz_attempts where id=(payload->>'attempt')::uuid and student=uid for update;
+    if not found then raise exception 'This quiz is no longer available.' using errcode='PZ004'; end if;
+    if a.token_hash is null or a.token_hash is distinct from extensions.digest(payload->>'secret','sha256')
+      then raise exception 'This attempt was resumed or unlocked. Return to Quizzes to continue.' using errcode='PZ002'; end if;
+    if a.submitted is null and (a.violations>=6 or a.away_since is not null or now()>=a.deadline+interval '60 seconds') then
+      perform private.quiz_tick(a.id);
+      select * into a from private.quiz_attempts where id=a.id;
+    end if;
   end if;
 
-  select * into a from private.quiz_attempts where id=a.id;
+  if a.locked then raise exception 'Your instructor has locked this attempt. The timer is running.' using errcode='PZ003'; end if;
+  if a.submitted is null and op in ('save_answer','record_violation') and coalesce((payload->>'generation')::int,0)<>a.lock_generation then
+    raise exception 'This queued change predates an instructor lock.' using errcode='PZ005';
+  end if;
   if a.submitted is null then
     if op in ('get_question','save_answer') and question_id=any(a.questions) then
       select * into strict b from private.quiz_questions where id=question_id;
@@ -384,6 +429,7 @@ begin
          or event_type is null then raise exception 'Unknown quiz event.'; end if;
       if event_type='return' then update private.quiz_attempts set away_since=null where id=a.id;
       else perform private.quiz_event(a.id,event_type); end if;
+      need_reload := true;
     elsif op='heartbeat' then
       if a.last_seen<now()-interval '35 seconds' and not exists(select from private.quiz_violations
         where attempt=a.id and event='connection' and logged>=a.last_seen) then
@@ -391,18 +437,28 @@ begin
       end if;
       update private.quiz_attempts set last_seen=now() where id=a.id;
       expires := public.record_student_activity(token,now());
+      need_reload := true;
     elsif op='submit' then
       if now()>=a.deadline or not coalesce((payload->>'timed')::boolean,false) then
         perform private.quiz_finish(a.id,case when now()>=a.deadline then 'Time expired' else 'Submitted' end);
+        need_reload := true;
       end if;
     elsif op<>'start' then raise exception 'Invalid question or request.'; end if;
   end if;
-  select * into a from private.quiz_attempts where id=a.id;
-  if a.submitted is not null then
-    return jsonb_build_object('attempt',a.id,'submitted',a.submitted,'reason',a.reason);
+  if need_reload then
+    select * into a from private.quiz_attempts where id=a.id;
   end if;
-  return result||jsonb_build_object('attempt',a.id,'now',now(),'deadline',a.deadline,
-    'violations',a.violations,'expires',expires);
+  if a.submitted is not null then
+    result := jsonb_build_object('attempt',a.id,'submitted',a.submitted,'reason',a.reason);
+  else
+    result := result||jsonb_build_object('attempt',a.id,'now',now(),'deadline',a.deadline,
+      'violations',a.violations,'expires',expires);
+  end if;
+  if a.violations>0 then
+    result := result||jsonb_build_object('last_violation',(select event from private.quiz_violations
+      where attempt=a.id and counted order by logged desc limit 1));
+  end if;
+  return result;
 end $$;
 
 create or replace function public.quiz_start(p_session_token text,p_data jsonb) returns jsonb
@@ -440,22 +496,100 @@ language plpgsql security definer set search_path=pg_catalog as $$
 declare uid bigint := private.quiz_user(p_session_token); qid uuid := (p_data->>'quiz')::uuid; aid uuid;
 begin
   if not private.can_manage_links(uid) then raise exception 'Instructor only.'; end if;
-  for aid in select id from private.quiz_attempts where quiz=qid and submitted is null loop
+  for aid in select id from private.quiz_attempts where quiz=qid and submitted is null
+    and (violations>=6 or away_since is not null or now()>=deadline+interval '60 seconds') loop
     perform private.quiz_tick(aid);
   end loop;
   return jsonb_build_object('topic',(select monitor_topic from private.quizzes where id=qid),
-    'students',coalesce((select jsonb_agg(jsonb_build_object(
-      'student',s.id,'name',s.username,'roll',s.roll_number,'attempt',a.id,'deadline',a.deadline,
-      'last_seen',a.last_seen,'offline',a.last_seen<now()-interval '35 seconds',
-      'started',a.started,'submitted',a.submitted,'reason',a.reason,'score',a.score,
-      'extra',coalesce(ad.minutes,0),
-      'violations',a.violations,'answered',(select count(*) from private.quiz_answers where attempt=a.id and value is not null),
-      'events',(select jsonb_agg(to_jsonb(v)-'attempt' order by logged desc) from private.quiz_violations v where v.attempt=a.id))
-      order by s.username) from public.students s
+    'ended_at',(select ended_at from private.quizzes where id=qid),
+    'students',coalesce((
+      with ans as (
+        select qa.attempt, count(*) as answered
+        from private.quiz_answers qa
+        join private.quiz_attempts at on at.id=qa.attempt
+        where at.quiz=qid and qa.value is not null
+        group by qa.attempt
+      ),
+      ev as (
+        select v.attempt, jsonb_agg(to_jsonb(v)-'attempt' order by v.logged desc) as events
+        from private.quiz_violations v
+        join private.quiz_attempts at on at.id=v.attempt
+        where at.quiz=qid
+        group by v.attempt
+      )
+      select jsonb_agg(jsonb_build_object(
+        'student',s.id,'name',s.username,'roll',s.roll_number,'attempt',a.id,'deadline',a.deadline,
+        'last_seen',a.last_seen,'offline',a.last_seen<now()-interval '35 seconds',
+        'started',a.started,'submitted',a.submitted,'reason',a.reason,'score',a.score,'locked',a.locked,
+        'extra',coalesce(ad.minutes,0),
+        'violations',a.violations,'answered',coalesce(ans.answered,0),
+        'events',ev.events)
+        order by s.username)
+      from public.students s
       left join private.quiz_attempts a on a.student=s.id and a.quiz=qid
       left join private.quiz_adjustments ad on ad.student=s.id and ad.quiz=qid
+      left join ans on ans.attempt=a.id
+      left join ev on ev.attempt=a.id
       where s.id<>uid and (s.is_active or a.id is not null)),'[]'::jsonb),
     'audit',(select jsonb_agg(to_jsonb(l) order by logged desc) from private.quiz_audit_log l where quiz=qid));
+end $$;
+
+create or replace function public.quiz_admin_lock(p_session_token text,p_data jsonb) returns void
+language plpgsql security definer set search_path=pg_catalog as $$
+declare uid bigint := private.quiz_user(p_session_token); a private.quiz_attempts;
+  desired boolean := (p_data->>'locked')::boolean;
+begin
+  if not private.can_manage_links(uid) then raise exception 'Instructor only.'; end if;
+  perform from private.quizzes where id=(p_data->>'quiz')::uuid and published for share;
+  if not found then raise exception 'This quiz is no longer available.'; end if;
+  select * into a from private.quiz_attempts where id=(p_data->>'attempt')::uuid and quiz=(p_data->>'quiz')::uuid for update;
+  if not found or desired is null or a.submitted is not null or now()>=a.deadline then
+    raise exception 'Choose an in-progress attempt before its deadline.';
+  end if;
+  if a.locked=desired then return; end if;
+  perform private.quiz_tick(a.id);
+  if exists(select from private.quiz_attempts where id=a.id and submitted is not null) then return; end if;
+  update private.quiz_attempts set locked=desired, away_since=null,
+    lock_generation=lock_generation+desired::int,
+    token_hash=case when desired then token_hash else null end where id=a.id;
+  insert into private.quiz_audit_log(actor,action,quiz,student,detail)
+    values(uid,case when desired then 'Locked' else 'Unlocked' end,a.quiz,a.student,'Instructor action');
+  perform private.quiz_ping(a.quiz);
+end $$;
+
+create or replace function public.quiz_admin_end(p_session_token text,p_data jsonb) returns void
+language plpgsql security definer set search_path=pg_catalog as $$
+declare uid bigint := private.quiz_user(p_session_token); qid uuid := (p_data->>'quiz')::uuid;
+  q private.quizzes; aid uuid; finished int := 0;
+begin
+  if not private.can_manage_links(uid) then raise exception 'Instructor only.'; end if;
+  select * into q from private.quizzes where id=qid and published for update;
+  if not found then raise exception 'Choose a published quiz.'; end if;
+  if q.ended_at is not null then return; end if;
+  update private.quizzes set ended_at=now() where id=qid;
+  for aid in select id from private.quiz_attempts where quiz=qid and submitted is null order by id for update loop
+    perform private.quiz_finish(aid,'Ended by instructor');
+    finished := finished+1;
+  end loop;
+  insert into private.quiz_audit_log(actor,action,quiz,detail)
+    values(uid,'Ended quiz',qid,format('Active attempts submitted: %s',finished));
+  perform private.quiz_ping(qid);
+end $$;
+
+create or replace function public.quiz_admin_delete(p_session_token text,p_data jsonb) returns void
+language plpgsql security definer set search_path=pg_catalog as $$
+declare uid bigint := private.quiz_user(p_session_token); qid uuid := (p_data->>'quiz')::uuid;
+begin
+  if not private.can_manage_links(uid) then raise exception 'Instructor only.'; end if;
+  perform from private.quizzes where id=qid for update;
+  if not found then return; end if;
+  perform from private.quiz_attempts where quiz=qid order by id for update;
+  delete from private.quiz_answers where attempt in (select id from private.quiz_attempts where quiz=qid);
+  delete from private.quiz_violations where attempt in (select id from private.quiz_attempts where quiz=qid);
+  delete from private.quiz_adjustments where quiz=qid;
+  delete from private.quiz_audit_log where quiz=qid;
+  delete from private.quiz_attempts where quiz=qid;
+  delete from private.quizzes where id=qid;
 end $$;
 
 create or replace function public.quiz_admin_reopen(p_session_token text,p_data jsonb) returns void
@@ -470,6 +604,9 @@ begin
   if coalesce(why,'')='' or mins is null or mins not between 0 and 480 then raise exception 'Enter minutes and a reason.'; end if;
   perform from private.quizzes where id=qid and published for update;
   if not found then raise exception 'Publish the quiz first.'; end if;
+  if exists(select from private.quizzes where id=qid and ended_at is not null) then
+    raise exception 'This quiz has ended.';
+  end if;
   perform from public.students where id=sid and is_active and id<>uid for update;
   if not found then raise exception 'Choose an active student.'; end if;
   select * into a from private.quiz_attempts where quiz=qid and student=sid for update;

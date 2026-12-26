@@ -1,11 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, FileText } from 'lucide-react';
 import Navbar from './Navbar';
-import DodgeField from './DodgeField';
 import AssignmentMaterials from './AssignmentMaterials';
-import AssessmentBookshelf from './AssessmentBookshelf';
 import { assignmentRpc, encodePdf, validateFileTotal } from '../lib/assignments';
 import './Assignments.css';
+
+const DodgeField = lazy(() => import('./DodgeField'));
+const AssessmentBookshelf = lazy(() => import('./AssessmentBookshelf'));
 
 function AssignmentDetail({ brief, token, onBack, onSubmitted }) {
   const [busy, setBusy] = useState(false);
@@ -55,9 +56,11 @@ function AssignmentDetail({ brief, token, onBack, onSubmitted }) {
           </label>)}
           {brief.fields.some(f => f.kind === 'pdf') && <small>Up to 5 MB per PDF and 10 MB total.</small>}
           {error && <p role="alert">{error}</p>}
+          <Suspense fallback={<button disabled>Loading submission control…</button>}>
           <DodgeField patience={5} disabled={busy} fieldHeight={112} axis="x" className="assignment-submit-field">
             <button className="instructor-primary-action" type="submit">{busy ? 'Submitting…' : 'Submit assignment'}</button>
           </DodgeField>
+          </Suspense>
         </fieldset></form>}
     </section>
   </article>;
@@ -112,7 +115,9 @@ export default function TrackAssessmentPage({
       {error && <div role="alert" className="instructor-alert">{error} <button type="button" onClick={() => setRetry(n => n + 1)}>Try again</button></div>}
       {!briefs && !error && <p role="status">Loading assessments…</p>}
       {briefs?.length === 0 && <p className="instructor-panel">Your instructor hasn’t published an assessment for this course yet.</p>}
-      {briefs?.length > 0 && <AssessmentBookshelf briefs={briefs} selected={brief?.id} onSelect={setSelected} />}
+      {briefs?.length > 0 && <Suspense fallback={<p role="status">Loading assessments…</p>}>
+        <AssessmentBookshelf briefs={briefs} selected={brief?.id} onSelect={setSelected} />
+      </Suspense>}
       {brief && <AssignmentDetail key={brief.id} brief={brief} token={token} onBack={closeBook}
         onSubmitted={submission => setBriefs(rows => rows.map(item => item.id === brief.id ? { ...item, submission } : item))} />}
       <button type="button" className="portal-inline-action" onClick={onOpenCoverPageBuilder}><FileText size={18} /> Cover Page Builder <ArrowRight size={16} /></button>

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, CircleCheck, Flag, Maximize, TriangleAlert } from 'lucide-react';
-import { enqueue, formatDate, pendingFor, quizRpc, removePending } from '../lib/quiz';
+import { enqueue, formatDate, pendingFor, quizEventLabel, quizRpc, removePending } from '../lib/quiz';
 
 const inQuiz = () => Boolean(document.fullscreenElement && !document.hidden && document.hasFocus());
 const keyboard = () =>
@@ -16,6 +16,7 @@ export default function QuizPlayer({ run, session, quiz, back, onExpired }) {
   const [covered, cover] = useState(!inQuiz());
   const [checkingFlag, setCheckingFlag] = useState(false);
   const [warning, warn] = useState(run.violations || 0);
+  const [warningType, setWarningType] = useState(run.last_violation);
   const [violations, count] = useState(run.violations || 0);
   const [confirming, confirm] = useState(false);
   const [pending, setPending] = useState(run.pending?.length || 0);
@@ -52,15 +53,17 @@ export default function QuizPlayer({ run, session, quiz, back, onExpired }) {
     if (data.violations > state.count) {
       state.count = data.violations;
       warn(data.violations);
+      setWarningType(data.last_violation);
       count(data.violations);
     }
   }
 
   function fail(e) {
+    if (state.finished) return;
     if (e.code === '42501') return onExpired();
-    if (e.code === 'PZ002') {
+    if (['PZ002', 'PZ003', 'PZ004'].includes(e.code)) {
       state.finished = true;
-      setLost(e.message);
+      setLost({ code: e.code, message: e.message });
     } else if (e.code && e.code !== 'PGRST000') setError(e.message);
     else setOffline(true);
   }
@@ -82,7 +85,16 @@ export default function QuizPlayer({ run, session, quiz, back, onExpired }) {
         setPending(rows.length + state.writes);
         if (!rows.length) break;
         for (const row of rows) {
-          await send(row.action, row.data);
+          // An older tab can finish a local write after the instructor unlocks.
+          if ((row.generation || 0) < (run.generation || 0)) {
+            await removePending(row.key);
+            continue;
+          }
+          if ((row.generation || 0) > (run.generation || 0)) {
+            fail({ code: 'PZ002', message: 'This quiz has been resumed. Return to Quizzes to continue.' });
+            return;
+          }
+          await send(row.action, { ...row.data, generation: row.generation || 0 });
           await removePending(row.key);
           if (state.finished) break;
         }
@@ -113,7 +125,7 @@ export default function QuizPlayer({ run, session, quiz, back, onExpired }) {
     state.writes++;
     setPending((n) => n + 1);
     try {
-      await enqueue({ attempt: run.attempt, action, data });
+      await enqueue({ attempt: run.attempt, generation: run.generation || 0, action, data });
     } catch {
       state.storageError = true;
       setError('Local storage failed. Keep this screen open and tell your instructor before continuing.');
@@ -147,7 +159,7 @@ export default function QuizPlayer({ run, session, quiz, back, onExpired }) {
       sessionStorage.removeItem('quiz-active-' + run.attempt);
       navigator.keyboard?.unlock?.();
       if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-      if (receipt)
+      if (receipt || lost?.code === 'PZ004')
         void pendingFor(run.attempt).then((rows) => Promise.all(rows.map((row) => removePending(row.key))));
       return;
     }
@@ -185,7 +197,10 @@ export default function QuizPlayer({ run, session, quiz, back, onExpired }) {
         ))
           return;
         event.preventDefault();
-        if (!event.repeat) record('shortcut');
+        if (!event.repeat) {
+          const clipboard = modifier && !event.shiftKey && !event.altKey && { c: 'copy', x: 'cut', v: 'paste' }[key];
+          record(clipboard || 'shortcut');
+        }
         return;
       }
       event.preventDefault();
@@ -269,7 +284,7 @@ export default function QuizPlayer({ run, session, quiz, back, onExpired }) {
       <main className="quiz wrap q-receipt">
         <section className="q-paper">
           {receipt && <CircleCheck size={46} />}
-          <h1>{receipt ? 'Quiz submitted' : 'Attempt paused'}</h1>
+          <h1>{receipt ? 'Quiz submitted' : lost.code === 'PZ003' ? 'Attempt locked' : lost.code === 'PZ004' ? 'Quiz removed' : 'Attempt paused'}</h1>
           <h2>{quiz.title}</h2>
           {receipt ? (
             <p>
@@ -278,10 +293,13 @@ export default function QuizPlayer({ run, session, quiz, back, onExpired }) {
                 : receipt.reason}{' '}
               · {formatDate(receipt.submitted)}
               <br />
+              {receipt.reason === 'Violation limit' && receipt.last_violation && (
+                <>Final violation · {quizEventLabel(receipt.last_violation)}<br /></>
+              )}
               Receipt {receipt.attempt}
             </p>
           ) : (
-            <p>{lost}</p>
+            <p>{lost.message}{lost.code === 'PZ003' && ' Return to Quizzes to resume after your instructor unlocks it.'}</p>
           )}
           <button onClick={back}>Back to quizzes</button>
         </section>
@@ -327,6 +345,7 @@ export default function QuizPlayer({ run, session, quiz, back, onExpired }) {
             <>
               <TriangleAlert size={60} />
               <h1>{warning ? 'Violation ' + warning : 'Quiz hidden'}</h1>
+              {warning > 0 && warningType && <strong>{quizEventLabel(warningType)}</strong>}
               <p>
                 {violations === 5
                   ? 'One more violation will submit your quiz.'

@@ -128,6 +128,8 @@ export default function SkipperCanvas({ className = '' }) {
 
     const img = document.createElement('img');
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let visible = true;
+    let pixelRatio = 1;
 
     const createPeeps = () => {
       const { rows, cols } = config;
@@ -178,7 +180,8 @@ export default function SkipperCanvas({ className = '' }) {
     };
 
     const initCrowd = () => {
-      while (availablePeeps.length) {
+      const target = Math.min(availablePeeps.length, Math.max(24, Math.ceil(stage.width / 22)));
+      while (crowd.length < target && availablePeeps.length) {
         const peep = addPeepToCrowd();
         if (peep && peep.walk) {
           peep.walk.progress(Math.random());
@@ -188,11 +191,18 @@ export default function SkipperCanvas({ className = '' }) {
 
     const resize = () => {
       if (!canvas) return;
-      stage.width = canvas.clientWidth;
-      stage.height = canvas.clientHeight;
-      const dpr = window.devicePixelRatio || 1;
-      canvas.width = stage.width * dpr;
-      canvas.height = stage.height * dpr;
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      if (!width || !height) return;
+      // On mobile the crowd is laid out at double size, then scaled down by CSS.
+      const displayScale = canvas.getBoundingClientRect().width / width;
+      const ratio = displayScale * Math.min(window.devicePixelRatio || 1, 2);
+      if (stage.width === width && stage.height === height && pixelRatio === ratio) return;
+      stage.width = width;
+      stage.height = height;
+      pixelRatio = ratio;
+      canvas.width = Math.round(width * ratio);
+      canvas.height = Math.round(height * ratio);
 
       crowd.forEach((peep) => {
         if (peep.walk) peep.walk.kill();
@@ -203,16 +213,15 @@ export default function SkipperCanvas({ className = '' }) {
       availablePeeps.push(...allPeeps);
 
       initCrowd();
-      if (motion.matches) crowd.forEach(peep => peep.walk.pause());
+      syncMotion();
       render();
     };
 
     const render = () => {
       if (!isMounted || !ctx || !canvas) return;
-      const dpr = window.devicePixelRatio || 1;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.save();
-      ctx.scale(dpr, dpr);
+      ctx.scale(pixelRatio, pixelRatio);
 
       crowd.forEach((peep) => {
         peep.render(ctx);
@@ -222,19 +231,25 @@ export default function SkipperCanvas({ className = '' }) {
     };
 
     const syncMotion = () => {
-      crowd.forEach(peep => peep.walk.paused(motion.matches));
-      if (motion.matches) gsap.ticker.remove(render);
+      const paused = motion.matches || !visible || document.hidden;
+      crowd.forEach(peep => peep.walk.paused(paused));
+      if (paused) gsap.ticker.remove(render);
       else gsap.ticker.add(render);
     };
 
     const observer = new ResizeObserver(resize);
+    const intersection = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      syncMotion();
+    });
     const init = () => {
       if (!isMounted) return;
       createPeeps();
       resize();
-      syncMotion();
       observer.observe(canvas);
+      intersection.observe(canvas);
       motion.addEventListener('change', syncMotion);
+      document.addEventListener('visibilitychange', syncMotion);
     };
 
     img.onload = init;
@@ -244,6 +259,8 @@ export default function SkipperCanvas({ className = '' }) {
       isMounted = false;
       img.onload = null;
       observer.disconnect();
+      intersection.disconnect();
+      document.removeEventListener('visibilitychange', syncMotion);
       motion.removeEventListener('change', syncMotion);
       gsap.ticker.remove(render);
       crowd.forEach((peep) => {

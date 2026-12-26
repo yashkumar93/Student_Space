@@ -31,7 +31,7 @@ page.setDefaultTimeout(15000);
 await page.routeWebSocket('**/*', (socket) => socket.close());
 let offline = false;
 page.on('pageerror', (e) => console.error(e.message));
-await page.route('**/*', async (route) => {
+async function routePortal(route) {
   const request = route.request(),
     url = request.url();
   if (url.startsWith(address)) return route.continue();
@@ -51,15 +51,16 @@ await page.route('**/*', async (route) => {
     console.error(name, e.message);
     return route.fulfill({ status: 400, json: { code: e.code, message: e.message } });
   }
-});
-async function signIn(token) {
+}
+await page.route('**/*', routePortal);
+async function signIn(token, target = page) {
   const { student, expires_at } = await rpc('verify_student_session', token);
-  await page.evaluate((session) => localStorage.setItem('niat_student_session_v1', JSON.stringify(session)), {
+  await target.evaluate((session) => localStorage.setItem('niat_student_session_v1', JSON.stringify(session)), {
     student,
     token,
     expiresAt: expires_at,
   });
-  await page.reload();
+  await target.reload();
 }
 const button = (name) => page.getByRole('button', { name, exact: true });
 const shot = async (name) => {
@@ -107,6 +108,7 @@ try {
   assert.equal((await report()).violations, 0);
   await page.evaluate(() => document.exitFullscreen());
   await page.getByText('Violation 1', { exact: true }).waitFor();
+  await page.getByText('Left fullscreen', { exact: true }).waitFor();
   assert.equal(await page.locator('fieldset').count(), 0);
   await button('Return to quiz').click();
   await input.waitFor();
@@ -236,6 +238,87 @@ try {
   );
   assert.equal(final.violations, 6);
   assert.equal(final.answered, 1);
+  await rpc('quiz_admin_save', admin, { ...sample, title: 'Live controls' });
+  const instructor = await browser.newPage();
+  await instructor.routeWebSocket('**/*', (socket) => socket.close());
+  await instructor.route('**/*', routePortal);
+  await instructor.goto(address + '#quizzes');
+  await signIn(admin, instructor);
+  await signIn(student);
+  await button('Get ready').click();
+  await page.getByRole('checkbox').check();
+  await button('Start in fullscreen').click();
+  await input.waitFor();
+  await instructor.locator('article').filter({ hasText: 'Live controls' }).getByRole('button').click();
+  await instructor.locator('tr').filter({ hasText: 'Maya Shah' }).getByRole('button', { name: 'Review' }).click();
+  const control = (name) => instructor.getByRole('button', { name, exact: true });
+  await control('Lock attempt').click();
+  await page.getByRole('heading', { name: 'Attempt locked' }).waitFor();
+  assert.equal(await page.locator('fieldset').count(), 0);
+  await button('Back to quizzes').click();
+  await page.getByText(/Locked by instructor/).waitFor();
+  await control('Unlock attempt').click();
+  await button('Resume').click();
+  await page.getByRole('checkbox').check();
+  await button('Resume in fullscreen').click();
+  await input.waitFor();
+  await control('Delete quiz').click();
+  await control('Keep quiz').click();
+  await control('Delete quiz').click();
+  await control('Delete permanently').click();
+  await instructor.getByRole('heading', { name: 'Quizzes', exact: true }).waitFor();
+  assert.equal(await instructor.getByRole('heading', { name: 'Live controls' }).count(), 0);
+  await page.getByRole('heading', { name: 'Quiz removed' }).waitFor();
+  assert.equal(await page.locator('fieldset').count(), 0);
+  await rpc('quiz_admin_save', admin, { ...sample, title: 'End of class' });
+  await button('Back to quizzes').click();
+  await button('Get ready').click();
+  await page.getByRole('checkbox').check();
+  await button('Start in fullscreen').click();
+  await input.waitFor();
+  await instructor.reload();
+  await instructor.locator('article').filter({ hasText: 'End of class' }).getByRole('button').click();
+  await control('End quiz for everyone').click();
+  await control('Keep quiz open').click();
+  await control('End quiz for everyone').click();
+  const slider = control('Slide to confirm');
+  let endRequests = 0;
+  instructor.on('request', (request) => {
+    if (request.url().endsWith('/rpc/quiz_admin_end')) endRequests++;
+  });
+  await slider.click();
+  await slider.press('Enter');
+  await slider.press('ArrowRight');
+  await slider.press('Escape');
+  async function slide(fraction) {
+    await slider.click({ trial: true });
+    const track = await instructor.locator('.sld-track').boundingBox();
+    const handle = await slider.boundingBox();
+    const y = handle.y + handle.height / 2;
+    await instructor.mouse.move(handle.x + handle.width / 2, y);
+    await instructor.mouse.down();
+    await instructor.mouse.move(track.x + track.width * fraction, y, { steps: 12 });
+    await instructor.mouse.up();
+  }
+  await slide(0.55);
+  await instructor.waitForFunction(() => {
+    const grip = document.querySelector('.sld-grip').getBoundingClientRect();
+    return Math.abs(grip.left - document.querySelector('.sld-track').getBoundingClientRect().left - 4) < 1;
+  });
+  assert.equal(endRequests, 0);
+  await instructor.route('**/rpc/quiz_admin_end', (route) =>
+    route.fulfill({ status: 400, json: { message: 'Please try again.' } }), { times: 1 });
+  await slide(1);
+  await instructor.getByRole('alert').filter({ hasText: 'Please try again.' }).waitFor();
+  await slide(1);
+  await instructor.getByRole('heading', { name: 'Quiz results' }).waitFor();
+  assert.equal(endRequests, 2);
+  await page.getByRole('heading', { name: 'Quiz submitted' }).waitFor();
+  await page.getByText(/Ended by instructor/).waitFor();
+  const marksDownload = instructor.waitForEvent('download');
+  await control('Export marks').click();
+  assert.equal((await marksDownload).suggestedFilename(), 'quiz-marks.csv');
+  await instructor.close();
   const mobile = await browser.newPage({
     viewport: { width: 390, height: 844 },
     screen: { width: 390, height: 844 },

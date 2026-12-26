@@ -21,6 +21,7 @@ export default function usePresentations(token, viewing) {
     let fetching = false;
     let queued = false;
     async function read() {
+      if (!active || document.hidden) return;
       if (fetching) { queued = true; return; }
       fetching = true;
       do {
@@ -50,12 +51,14 @@ export default function usePresentations(token, viewing) {
     const timer = setInterval(read, graphTopic ? 1500 : 15000);
     window.addEventListener('online', read);
     window.addEventListener('focus', read);
+    document.addEventListener('visibilitychange', read);
     return () => {
       active = false;
       reload.current = null;
       clearInterval(timer);
       window.removeEventListener('online', read);
       window.removeEventListener('focus', read);
+      document.removeEventListener('visibilitychange', read);
       channels.forEach(channel => { void supabase.removeChannel(channel); });
     };
   }, [token, viewing, graphTopic]);

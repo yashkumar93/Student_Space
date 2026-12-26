@@ -19,10 +19,29 @@ async function roomAction(token, payload) {
     status: isStudentAuthError(error) ? 401 : undefined, error };
 }
 
-export default function StudentChat({ session, onExpired }) {
-  const [rows, setRows] = useState(null);
+function Composer({ onSend }) {
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  async function submit(event) {
+    event.preventDefault();
+    const body = draft.trim();
+    if (!body || sending) return;
+    setSending(true);
+    try {
+      if (await onSend(body)) setDraft('');
+    } finally {
+      setSending(false);
+    }
+  }
+  return <form className="room-compose" onSubmit={submit}>
+    <input aria-label="Message your classmates" placeholder="Message your classmates…" maxLength={1000}
+      value={draft} readOnly={sending} onChange={e => setDraft(e.target.value)} />
+    <button aria-label="Send message" disabled={sending || !draft.trim()}><Send size={18} /></button>
+  </form>;
+}
+
+export default function StudentChat({ session, onExpired }) {
+  const [rows, setRows] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [readError, setReadError] = useState('');
   const [sendError, setSendError] = useState('');
@@ -57,21 +76,16 @@ export default function StudentChat({ session, onExpired }) {
     if (follow.current && feed.current) feed.current.scrollTop = feed.current.scrollHeight;
   }, [last]);
 
-  async function send(event) {
-    event.preventDefault();
-    const body = draft.trim();
-    if (!body || sending) return;
+  async function send(body) {
     if (retry.current?.body !== body) retry.current = { body, id: crypto.randomUUID() };
-    setSending(true);
     setSendError('');
     const { error, status } = await roomAction(session.token, { action: 'send', body, requestId: retry.current.id });
-    setSending(false);
     if (status === 401) return expired.current();
     if (error) return setSendError('Could not send. Your message is ready to retry.');
     retry.current = null;
-    setDraft('');
     follow.current = true;
     refresh(n => n + 1);
+    return true;
   }
 
   async function pin(row) {
@@ -163,10 +177,6 @@ export default function StudentChat({ session, onExpired }) {
       })}
     </div>
     {((rows?.length > 0 && readError) || sendError) && <p role="status">{sendError || readError}</p>}
-    <form className="room-compose" onSubmit={send}>
-      <input aria-label="Message your classmates" placeholder="Message your classmates…" maxLength={1000}
-        value={draft} readOnly={sending} onChange={e => setDraft(e.target.value)} />
-      <button aria-label="Send message" disabled={sending || !draft.trim()}><Send size={18} /></button>
-    </form>
+    <Composer onSend={send} />
   </main>;
 }

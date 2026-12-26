@@ -1,5 +1,3 @@
-import { createClient } from '@supabase/supabase-js';
-
 const rawUrl = import.meta.env.VITE_SUPABASE_URL;
 const rawKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
@@ -14,13 +12,20 @@ export const isSupabaseConfigured = Boolean(
   !supabaseAnonKey.includes('your-supabase-anon-key')
 );
 
-export const supabase = isSupabaseConfigured
-  ? createClient(supabaseUrl, supabaseAnonKey, {
-      auth: {
-        persistSession: false,
-      },
-    })
-  : null;
+// Session verification and successful sign-in initialize the client before
+// mounting workspace features. The public login screen only uses /api/login.
+export let supabase = null;
+let clientPromise;
+function loadClient() {
+  clientPromise ??= import('@supabase/supabase-js').then(({ createClient }) => {
+    supabase = createClient(supabaseUrl, supabaseAnonKey, { auth: { persistSession: false } });
+    return supabase;
+  }).catch(error => {
+    clientPromise = undefined;
+    throw error;
+  });
+  return clientPromise;
+}
 
 /**
  * Transforms database record into app link model
@@ -76,7 +81,7 @@ export function isStudentAuthError(error) {
 }
 
 export async function callSessionRpc(rpcName, args, sessionToken = readStoredStudentSession()?.token) {
-  if (!supabase) return { data: null, error: new Error('Supabase not configured') };
+  if (!isSupabaseConfigured) return { data: null, error: new Error('Supabase not configured') };
 
   const token = typeof sessionToken === 'string' ? sessionToken.trim() : '';
   if (!token) {
@@ -84,7 +89,8 @@ export async function callSessionRpc(rpcName, args, sessionToken = readStoredStu
   }
 
   try {
-    const { data, error } = await supabase.rpc(rpcName, {
+    const client = await loadClient();
+    const { data, error } = await client.rpc(rpcName, {
       p_session_token: token,
       ...args,
     });
@@ -105,6 +111,14 @@ export async function fetchDbLinks(sessionToken) {
     return { data: null, error };
   }
   return { data: (Array.isArray(data) ? data : []).map(mapRowToLink), error: null };
+}
+
+export async function fetchDbLinkCount(sessionToken) {
+  const count = await callSessionRpc('get_class_link_count', {}, sessionToken);
+  if (count.error?.code !== 'PGRST202') return count;
+  // Older installations still expose the authenticated full-feed RPC.
+  const { data, error } = await fetchDbLinks(sessionToken);
+  return { data: data?.length, error };
 }
 
 /**
@@ -350,7 +364,7 @@ export function clearStoredStudentSession() {
  * Exchange credentials for the portal session through the same-origin API.
  */
 export async function loginStudent(username, password) {
-  if (!supabase) {
+  if (!isSupabaseConfigured) {
     return {
       data: null,
       error: new Error('Supabase is not configured. Check your environment variables.'),
@@ -386,6 +400,7 @@ export async function loginStudent(username, password) {
     }
     const data = await response.json();
     if (!data?.session_token || !data?.student?.username || !data?.expires_at) throw new Error();
+    await loadClient();
 
     const session = {
       token: data.session_token,
@@ -406,12 +421,13 @@ export async function loginStudent(username, password) {
  * Validate persisted session token against Supabase
  */
 export async function verifyStudentSession(sessionToken) {
-  if (!supabase || !sessionToken) {
+  if (!isSupabaseConfigured || !sessionToken) {
     return { valid: false, student: null };
   }
 
   try {
-    const { data, error } = await supabase.rpc('verify_student_session', {
+    const client = await loadClient();
+    const { data, error } = await client.rpc('verify_student_session', {
       p_session_token: sessionToken,
     });
 

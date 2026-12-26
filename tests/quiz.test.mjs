@@ -10,7 +10,7 @@ test('Space quiz lifecycle and permissions', async () => {
     assert.deepEqual((await rpc('quiz_list', student)).quizzes, []);
     await rpc('quiz_admin_save', admin, { ...sample, id: quiz, violation_limit: 99 });
     await assert.rejects(rpc('quiz_list', 'invalid'), /Authentication/);
-    for (const name of ['save', 'monitor', 'reopen'])
+    for (const name of ['save', 'monitor', 'reopen', 'delete', 'lock', 'end'])
       await assert.rejects(rpc('quiz_admin_' + name, student, { quiz }), /Instructor/);
     const list = await rpc('quiz_list', student);
     assert.equal(list.bank, null);
@@ -33,7 +33,7 @@ test('Space quiz lifecycle and permissions', async () => {
     assert.equal(list.quizzes[0].total, undefined);
     assert.equal(list.quizzes[0].ids, undefined);
     const first = await rpc('quiz_start', student, { quiz });
-    for (const name of ['get_class_links', 'read_student_chat', 'reserve_study_question']) {
+    for (const name of ['get_class_links', 'get_class_link_count', 'read_student_chat', 'reserve_study_question']) {
       await assert.rejects(rpc(name, second), /Finish your quiz/);
       await rpc(name, other);
     }
@@ -52,7 +52,7 @@ test('Space quiz lifecycle and permissions', async () => {
     );
     const play = (op, run, data = {}, token = student) =>
       rpc('quiz_' + op, token, { attempt: run.attempt, secret: run.secret, ...data });
-    await assert.rejects(play('heartbeat', first, {}, other), /resumed elsewhere/);
+    await assert.rejects(play('heartbeat', first, {}, other), { code: 'PZ004' });
     assert.equal((await play('submit', first, { timed: true })).submitted, undefined);
     const bank = (await rpc('quiz_list', admin)).bank;
     for (const question of first.questions) {
@@ -73,7 +73,7 @@ test('Space quiz lifecycle and permissions', async () => {
     assert.deepEqual(next.questions, first.questions);
     assert.equal(next.violations, 1);
     assert.equal(Object.keys(next.answers).length, 4);
-    await assert.rejects(play('submit', first), /resumed elsewhere/);
+    await assert.rejects(play('submit', first), { code: 'PZ002' });
     const event = (event) => play('record_violation', next, { event }, second);
     assert.equal((await event('blur')).violations, 1);
     await event('return');
@@ -83,7 +83,8 @@ test('Space quiz lifecycle and permissions', async () => {
       assert.equal((await event('contextmenu')).violations, i - 1);
       result = await event('copy');
     }
-    assert.deepEqual(Object.keys(result).sort(), ['attempt', 'reason', 'submitted']);
+    assert.deepEqual(Object.keys(result).sort(), ['attempt', 'last_violation', 'reason', 'submitted']);
+    assert.equal(result.last_violation, 'copy');
     assert.equal(result.reason, 'Violation limit');
     assert.deepEqual(await play('submit', next), result);
     const report = async () =>
@@ -109,6 +110,83 @@ test('Space quiz lifecycle and permissions', async () => {
     );
     assert.equal((await report()).score, 5.5);
     assert.equal((await report()).reason, 'Time expired');
+  } finally {
+    await db.close();
+  }
+});
+
+test('Instructor locks an individual attempt, unlocks it, and deletes a live quiz', async () => {
+  const { db, rpc } = await setup();
+  try {
+    const quiz = await rpc('quiz_admin_save', admin, sample);
+    const first = await rpc('quiz_start', student, { quiz });
+    const peer = await rpc('quiz_start', other, { quiz });
+    const attempt = { attempt: first.attempt, secret: first.secret };
+    const question = (await rpc('quiz_list', admin)).bank.find((q) => q.kind === 'numeric').id;
+    const edit = { ...attempt, question, value: 8, review: false, version: 1 };
+    await rpc('quiz_save_answer', student, edit);
+    const lock = (locked) => rpc('quiz_admin_lock', admin, { quiz, attempt: first.attempt, locked });
+    await lock(true);
+    await lock(true);
+    for (const op of ['heartbeat', 'get_question', 'save_answer', 'record_violation', 'submit'])
+      await assert.rejects(rpc('quiz_' + op, student, { ...edit, event: 'copy' }), { code: 'PZ003' });
+    await assert.rejects(rpc('quiz_start', second, { quiz }), { code: 'PZ003' });
+    assert.equal((await rpc('quiz_list', student)).quizzes[0].locked, true);
+    await rpc('quiz_heartbeat', other, peer);
+    await lock(false);
+    await assert.rejects(rpc('quiz_save_answer', student, edit), { code: 'PZ002' });
+    const resumed = await rpc('quiz_start', second, { quiz });
+    assert.equal(resumed.deadline, first.deadline);
+    assert.equal(resumed.answers[question].value, 8);
+    assert.equal(resumed.violations, 0);
+    assert.equal(resumed.generation, 1);
+    await assert.rejects(rpc('quiz_save_answer', second, { ...edit, secret: resumed.secret }), { code: 'PZ005' });
+    const flag = await rpc('quiz_record_violation', second, { ...resumed, event: 'hidden' });
+    assert.equal(flag.last_violation, 'hidden');
+    const report = await rpc('quiz_admin_monitor', admin, { quiz });
+    assert.equal(report.audit.filter((e) => e.action === 'Locked').length, 1);
+    await rpc('quiz_admin_delete', admin, { quiz });
+    await rpc('quiz_admin_delete', admin, { quiz });
+    for (const token of [student, admin]) assert.deepEqual((await rpc('quiz_list', token)).quizzes, []);
+    assert.equal((await rpc('quiz_list', admin)).bank.length, sample.questions.length);
+    await assert.rejects(rpc('quiz_heartbeat', other, peer), { code: 'PZ004' });
+    await assert.rejects(rpc('quiz_start', student, { quiz }), { code: 'PZ004' });
+    await rpc('get_class_links', student);
+  } finally {
+    await db.close();
+  }
+});
+
+test('Ending a quiz grades saved answers once and preserves receipts and events', async () => {
+  const { db, rpc } = await setup();
+  try {
+    const quiz = await rpc('quiz_admin_save', admin, sample);
+    const run = await rpc('quiz_start', student, { quiz });
+    const question = (await rpc('quiz_list', admin)).bank.find((q) => q.kind === 'numeric').id;
+    const edit = { ...run, question, value: 8, review: false, version: 1 };
+    await rpc('quiz_save_answer', student, edit);
+    await rpc('quiz_record_violation', student, { ...run, event: 'copy' });
+    await rpc('quiz_admin_lock', admin, { quiz, attempt: run.attempt, locked: true });
+    const peer = await rpc('quiz_start', other, { quiz });
+    const earlier = await rpc('quiz_submit', other, peer);
+    await rpc('quiz_admin_end', admin, { quiz });
+    await rpc('quiz_admin_end', admin, { quiz });
+    const receipt = await rpc('quiz_save_answer', student, { ...edit, value: 4, version: 2 });
+    assert.equal(receipt.reason, 'Ended by instructor');
+    assert.deepEqual(await rpc('quiz_start', second, { quiz }), receipt);
+    assert.deepEqual(await rpc('quiz_heartbeat', other, peer), earlier);
+    const report = await rpc('quiz_admin_monitor', admin, { quiz });
+    assert.ok(report.ended_at);
+    assert.equal(report.audit.filter((e) => e.action === 'Ended quiz').length, 1);
+    const row = report.students.find((s) => s.attempt === run.attempt);
+    assert.equal(row.score, 2);
+    assert.equal(row.locked, false);
+    assert.equal(row.events[0].event, 'copy');
+    await assert.rejects(rpc('quiz_admin_reopen', admin, { quiz, student: 2, minutes: 5, reason: 'Review' }), /ended/);
+    const empty = await rpc('quiz_admin_save', admin, sample);
+    await rpc('quiz_admin_end', admin, { quiz: empty });
+    await assert.rejects(rpc('quiz_start', student, { quiz: empty }), /ended/);
+    assert.ok((await rpc('quiz_list', student)).quizzes.every((q) => q.ended_at));
   } finally {
     await db.close();
   }
