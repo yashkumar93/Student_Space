@@ -23,7 +23,7 @@
  */
 
 export const NIAT_CLASS_LINKS_STORAGE_KEY = 'niat_class_links';
-export const GENAI_SUBMISSION_FORM_URL = 'https://forms.gle/4u63uAuy5ygU3q9b9';
+export const GENAI_SUBMISSION_FORM_URL = new URL('#genai-assessment-select', window.location.href).href;
 export const CLAUDE_101_SUBMISSION_FORM_URL = 'https://forms.gle/56UV3eHNccwb5LHK6';
 
 /**

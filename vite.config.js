@@ -29,6 +29,8 @@ export default defineConfig({
           'vendor-react': ['react', 'react-dom'],
           'vendor-supabase': ['@supabase/supabase-js'],
           'vendor-dicebear': ['@dicebear/core', '@dicebear/notionists'],
+          'vendor-motion': ['motion'],
+          'vendor-gsap': ['gsap'],
           'vendor-jspdf': ['jspdf'],
           'vendor-html2canvas': ['html2canvas'],
           'vendor-pdf-lib': ['pdf-lib'],

@@ -1,0 +1,33 @@
+﻿.assessment-library {
+  display: grid;
+  gap: .65rem;
+  margin-bottom: 1.5rem;
+}
+.assessment-stage {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  overflow: hidden;
+  padding: .35rem clamp(.5rem, 2vw, 2rem);
+  border-radius: var(--radius-lg);
+  background: #151515;
+}
+.assessment-books { width: 100%; max-width: 860px; }
+.assessment-books .book-spine { padding-block: 18px; }
+.assessment-books .book-spine .font-sans { font-size: 16px; }
+.assessment-books .book-spine .font-serif {
+  margin-top: 18px;
+  font: 600 21px/1 Georgia, serif;
+}
+.assessment-books .book-cover { padding: 30px; }
+.assessment-books .book-cover .font-serif { font: 600 30px/1.1 Georgia, serif; overflow-wrap: anywhere; }
+.assessment-books .book-cover .font-sans { font-size: 16px; }
+.assessment-books .group:has(button:focus-visible) :is(.book-cover, .book-spine) {
+  outline: 2px solid #fafafa;
+  outline-offset: 2px;
+}
+.assessment-sound { justify-self: end; }
+.assessment-sound button { padding-inline: 4px; background: var(--color-text-secondary); }
+.assessment-sound button[aria-checked="true"] { background: var(--color-accent-solid); }
+.assessment-sound button > div { background: white; }
+.assessment-sound button:focus-visible { outline: 2px solid var(--color-accent-solid); outline-offset: 3px; }

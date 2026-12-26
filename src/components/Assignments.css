@@ -1,0 +1,75 @@
+.assignment-dialog {
+  margin: auto;
+  color: var(--color-text-primary);
+  max-width: calc(100vw - 2rem);
+  overscroll-behavior: contain;
+}
+.assignment-dialog::backdrop { background: rgb(22 16 35 / 55%); }
+.assignment-controls, .assignment-group, .assignment-question {
+  display: grid;
+  min-width: 0;
+  gap: .9rem;
+}
+.assignment-controls { border: 0; margin: 0; padding: 0; }
+.assignment-group {
+  border: 1px solid var(--color-border-default);
+  padding: .85rem 1rem 1rem;
+  border-radius: .8rem;
+}
+.assignment-group legend { padding-inline: .3rem; font-weight: 700; }
+.assignment-editor-row, .assignment-actions, .assignment-material {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+}
+.assignment-editor-row { align-items: end; }
+.assignment-editor-row label { flex: 1; min-width: 0; }
+.assignment-editor-row > button { flex: none; }
+.assignment-question + .assignment-question { border-top: 1px solid var(--color-border-subtle); padding-top: .75rem; }
+.instructor-form .assignment-check { display: flex; align-items: center; }
+.instructor-form .assignment-check input[type="checkbox"] { width: 1rem; flex: none; }
+.assignment-actions { flex-wrap: wrap; }
+.assignment-actions > h3 { margin: 0; }
+.assignment-controls :is(button, small), .assignment-group > button { justify-self: start; }
+.assignment-controls :is(input, select) { max-width: 100%; min-width: 0; }
+.assignment-submit-field .dodge-field__mover:has(:focus-visible) { transform: none !important; }
+@media (hover: none), (pointer: coarse), (prefers-reduced-motion: reduce) {
+  .assignment-submit-field.dodge-field { height: auto; }
+  .assignment-submit-field .dodge-field__mover { transform: none !important; }
+}
+.assignment-review-toggle { width: 100%; text-align: left; color: inherit; cursor: pointer; background: transparent; }
+.assignment-review-toggle[aria-expanded="true"] > svg { transform: rotate(90deg); }
+.assignment-list-actions { display: flex; gap: .75rem; padding: 0 .65rem .55rem 3.7rem; }
+.assignment-list-actions .instructor-text-button { display: inline-flex; align-items: center; gap: .3rem; }
+.assignment-list-actions .assignment-delete { color: #b42318; }
+.assignment-review { padding: 1rem; background: var(--color-bg-surface); }
+.assignment-review article { border-top: 1px solid var(--color-border-default); padding-block: 1rem; }
+.assignment-review p, .assignment-review ul { margin-block: .5rem 1rem; }
+.assignment-list-row { text-align: left; overflow-wrap: anywhere; }
+.assignment-list-row span:last-child { display: inline-flex; gap: .4rem; align-items: center; font-size: .85rem; }
+.assignment-detail { max-width: 52rem; display: grid; gap: 1.25rem; overflow-wrap: anywhere; }
+.assignment-detail > button { justify-self: start; }
+.assignment-detail header p, .assignment-controls small { color: var(--color-text-secondary); }
+.assignment-detail header h2 { font-size: clamp(1.45rem, 3vw, 2.1rem); }
+.assignment-prose { white-space: pre-wrap; }
+.assignment-detail h3 { margin-bottom: .65rem; }
+.assignment-response { padding-top: 1rem; border-top: 1px solid var(--color-border-default); }
+.assignment-materials { display: grid; gap: .6rem; list-style: none; }
+.assignment-materials strong { display: block; font-size: .85rem; }
+.assignment-material { overflow-wrap: anywhere; color: var(--color-accent-text); text-align: left; text-decoration: underline; }
+.assignment-material svg { flex: none; }
+.assignment-submitted-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.assignment-materials button { cursor: pointer; }
+.assignment-dialog :focus-visible, .assignment-detail :focus-visible, .assignment-review-toggle:focus-visible {
+  outline: 2px solid var(--color-accent-solid); outline-offset: 2px;
+}
+@media (max-width: 480px) {
+  .assignment-question .assignment-editor-row { align-items: stretch; flex-direction: column; }
+  .assignment-editor-row > button { align-self: end; }
+}
+@media (max-width: 760px) {
+  .app-container:has(.assignment-detail) .study-chat:has(.study-launch[aria-expanded="false"]) {
+    position: static;
+    padding: 0 1rem 1rem;
+  }
+}

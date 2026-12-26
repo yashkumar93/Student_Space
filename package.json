@@ -24,6 +24,7 @@
     "html2canvas": "^1.4.1",
     "jspdf": "^4.2.1",
     "lucide-react": "^1.51.0",
+    "motion": "^15.0.3",
     "papaparse": "^5.7.1",
     "pdf-lib": "^1.17.1",
     "react": "^19.0.0",

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Download } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { formatDate, quizRpc } from '../lib/quiz';
@@ -136,6 +136,7 @@ export default function QuizMonitor({ quiz, session, back }) {
   }, [quiz.id, revision, session.token]);
   const students = data?.students || [];
   const current = students.find((s) => s.student === student);
+  const studentNames = useMemo(() => new Map(students.map((s) => [s.student, s.name])), [students]);
   return (
     <>
       <button className="q-link" onClick={back}>
@@ -213,7 +214,7 @@ export default function QuizMonitor({ quiz, session, back }) {
             {data.audit?.map((log, i) => (
               <p key={i}>
                 {new Date(log.logged).toLocaleString()} · {log.action}{' '}
-                {students.find((s) => s.student === log.student)?.name} · {log.detail}
+                {studentNames.get(log.student)} · {log.detail}
               </p>
             ))}
           </details>

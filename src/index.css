@@ -1,5 +1,33 @@
 @import "tailwindcss";
 
+@property --theme-blind-width {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 72px;
+}
+
+html[data-theme-transition="blinds"]::view-transition-old(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+html[data-theme-transition="blinds"]::view-transition-new(root) {
+  mix-blend-mode: normal;
+  mask-image: linear-gradient(
+    90deg,
+    #000 0 var(--theme-blind-width),
+    transparent calc(var(--theme-blind-width) + 20px)
+  );
+  mask-size: 72px 100%;
+  mask-repeat: repeat;
+  animation: theme-blinds-reveal 700ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes theme-blinds-reveal {
+  from { --theme-blind-width: -20px; }
+  to { --theme-blind-width: 72px; }
+}
+
 *, *::before, *::after {
   box-sizing: border-box;
   margin: 0;

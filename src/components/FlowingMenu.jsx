@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { HugeiconsIcon } from '@hugeicons/react';
-import { ArrowUpRight01Icon } from '@hugeicons/core-free-icons';
+import { ArrowUpRight } from 'lucide-react';
+
 import './FlowingMenu.css';
 
 const ROOT = 'flowing-menu';
@@ -571,7 +571,7 @@ function FlowingMenu({
                 {item.meta ? <span className={META}>{item.meta}</span> : null}
                 {showArrow ? (
                   <span className={ARROW}>
-                    <HugeiconsIcon icon={ArrowUpRight01Icon} size={22} strokeWidth={1.75} />
+                    <ArrowUpRight size={22} strokeWidth={1.75} />
                   </span>
                 ) : null}
               </span>

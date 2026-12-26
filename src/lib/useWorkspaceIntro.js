@@ -1,19 +1,12 @@
-import { useLayoutEffect, useState } from 'react';
+import { useLayoutEffect } from 'react';
 import gsap from 'gsap';
 
-export default function useWorkspaceIntro(appRef, signedIn, currentView) {
-  const [pending, setPending] = useState(true);
-
+export default function useWorkspaceIntro(appRef, enabled, onFinish) {
   useLayoutEffect(() => {
-    // A fresh login or restored session gets one entrance, even across hash navigation.
-    if (!signedIn) {
-      setPending(true);
-      return;
-    }
-    if (!pending) return;
-    const finish = () => setPending(false);
+    if (!enabled) return;
+    const finish = () => onFinish?.();
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    if (currentView !== 'landing' || motion.matches) {
+    if (motion.matches) {
       finish();
       return;
     }
@@ -53,7 +46,5 @@ export default function useWorkspaceIntro(appRef, signedIn, currentView) {
       window.removeEventListener('keydown', finish);
       window.removeEventListener('pointerdown', finish);
     };
-  }, [appRef, signedIn, currentView, pending]);
-
-  return pending && signedIn && currentView === 'landing';
+  }, [appRef, enabled, onFinish]);
 }

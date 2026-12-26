@@ -73,10 +73,11 @@
   background: var(--color-bg-canvas);
   color: var(--color-text-primary);
 }
-.classroom-intro > .workspace-side-rays {
+.classroom-intro > .workspace-galaxy {
   position: absolute;
   inset: 0;
   z-index: -1;
+  pointer-events: none;
 }
 .classroom-intro h1, .course-shelf h2, .instructor-hero h1 {
   font-family: var(--font-sans);
@@ -85,6 +86,9 @@
   line-height: .98;
 }
 .classroom-intro h1 { color: inherit; font-size: clamp(3rem, 7vw, 6.65rem); white-space: pre-line; }
+@media (max-width: 480px) {
+  .classroom-intro h1 { font-size: min(10vw, 3rem); }
+}
 .classroom-intro p {
   margin: 1.25rem 0;
   max-width: 46ch;

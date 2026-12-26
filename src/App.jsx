@@ -1,19 +1,7 @@
-import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
+import React, { useCallback, useState, useEffect, useRef, Suspense, lazy } from 'react';
+import { flushSync } from 'react-dom';
 import Navbar from './components/Navbar';
-import Hero from './components/Hero';
-import StructureSection from './components/StructureSection';
-import RequirementsSection from './components/RequirementsSection';
-import RubricSection from './components/RubricSection';
-import Footer from './components/Footer';
-import LandingPage from './components/LandingPage';
-import LoginPage from './components/LoginPage';
-import StudyChat from './components/StudyChat';
-import OnlineClipboardModal from './components/OnlineClipboardModal';
-import TrackAssessmentPage from './components/TrackAssessmentPage';
-import LabCoverPageBuilder from './components/LabCoverPageBuilder';
-import InstructorDashboard from './components/InstructorDashboard';
 import usePresentations from './lib/usePresentations';
-import useWorkspaceIntro from './lib/useWorkspaceIntro';
 import installClickFeedback from './lib/clickFeedback';
 import {
   clearStoredStudentSession,
@@ -26,6 +14,18 @@ import {
   verifyStudentSession,
 } from './lib/supabase';
 
+const Hero = lazy(() => import('./components/Hero'));
+const StructureSection = lazy(() => import('./components/StructureSection'));
+const RequirementsSection = lazy(() => import('./components/RequirementsSection'));
+const RubricSection = lazy(() => import('./components/RubricSection'));
+const Footer = lazy(() => import('./components/Footer'));
+const LandingPage = lazy(() => import('./components/LandingPage'));
+const LoginPage = lazy(() => import('./components/LoginPage'));
+const StudyChat = lazy(() => import('./components/StudyChat'));
+const OnlineClipboardModal = lazy(() => import('./components/OnlineClipboardModal'));
+const TrackAssessmentPage = lazy(() => import('./components/TrackAssessmentPage'));
+const LabCoverPageBuilder = lazy(() => import('./components/LabCoverPageBuilder'));
+const InstructorDashboard = lazy(() => import('./components/InstructorDashboard'));
 const ProfilePage = lazy(() => import('./components/ProfilePage'));
 const StudentChat = lazy(() => import('./components/StudentChat'));
 const QuizList = lazy(() => import('./components/QuizList'));
@@ -225,8 +225,17 @@ export default function App() {
   const appRef = useRef(null);
   const presentations = usePresentations(currentView === 'quizzes' ? null : studentSession?.token, currentView === 'presentations');
   const [playing, setPlaying] = useState(false);
+  const [introPending, setIntroPending] = useState(true);
+  const [clipboardMounted, setClipboardMounted] = useState(false);
   const previousView = useRef(currentView);
-  const showWorkspaceIntro = useWorkspaceIntro(appRef, Boolean(studentSession), currentView);
+  const finishIntro = useCallback(() => setIntroPending(false), []);
+
+  useEffect(() => {
+    if (!studentSession) setIntroPending(true);
+    else if (currentView !== 'landing') setIntroPending(false);
+  }, [studentSession, currentView]);
+
+  const showWorkspaceIntro = introPending && Boolean(studentSession) && currentView === 'landing';
 
   useEffect(() => {
     if (previousView.current === currentView) return;
@@ -266,12 +275,27 @@ export default function App() {
   const handleLogout = () => {
     const token = studentSession?.token;
     setShowClipboardModal(false);
+    setClipboardMounted(false);
     setStudentSession(null);
     void logoutStudent(token);
   };
 
   const toggleTheme = () => {
-    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+    const nextTheme = theme === 'dark' ? 'light' : 'dark';
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion || typeof document.startViewTransition !== 'function') {
+      setTheme(nextTheme);
+      return;
+    }
+
+    const root = document.documentElement;
+    root.dataset.themeTransition = 'blinds';
+    const transition = document.startViewTransition(() => {
+      flushSync(() => setTheme(nextTheme));
+    });
+    transition.finished.finally(() => {
+      delete root.dataset.themeTransition;
+    });
   };
 
   const handleOpenCoverPageBuilder = () => {
@@ -386,10 +410,15 @@ export default function App() {
 
   const guideTrack = guideReturnTrack === 'genai' ? 'genai' : 'assignment';
   const guideBackLabel = guideReturnTrack === 'landing' ? 'Back to workspace' : 'Back to assessments';
+  const openClipboardModal = useCallback(() => {
+    setClipboardMounted(true);
+    setShowClipboardModal(true);
+  }, []);
+
   const navigationActions = {
     canManageLinks: studentSession?.student?.can_manage_links === true,
     onOpenInstructor: handleOpenInstructor,
-    onOpenClipboard: ['quizzes', 'presentations'].includes(currentView) ? undefined : () => setShowClipboardModal(true),
+    onOpenClipboard: ['quizzes', 'presentations'].includes(currentView) ? undefined : openClipboardModal,
   };
 
   return (
@@ -409,11 +438,13 @@ export default function App() {
           </div>
         </div>
       ) : !studentSession ? (
-        <LoginPage
-          onLoginSuccess={handleLoginSuccess}
-          theme={theme}
-          onToggleTheme={toggleTheme}
-        />
+        <Suspense fallback={<div className="portal-auth-loading" role="status" aria-live="polite"><div className="portal-auth-loading-inner"><span>Loading sign in…</span></div></div>}>
+          <LoginPage
+            onLoginSuccess={handleLoginSuccess}
+            theme={theme}
+            onToggleTheme={toggleTheme}
+          />
+        </Suspense>
       ) : currentView === 'quizzes' ? (
         <>
           {!playing && <Navbar {...navigationActions} onBackToHome={handleBackToLanding} onBackToAssignment={handleBackToLanding}
@@ -462,20 +493,25 @@ export default function App() {
         <>
           <Navbar {...navigationActions} onBackToHome={handleBackToLanding} backLabel="Workspace" studentName={studentName}
             theme={theme} onToggleTheme={toggleTheme} />
-          <InstructorDashboard session={studentSession} onLogout={handleLogout} />
+          <Suspense fallback={pageLoading}>
+            <InstructorDashboard session={studentSession} onLogout={handleLogout} />
+          </Suspense>
         </>
       ) : currentView === 'landing' ? (
-        <LandingPage
-          {...navigationActions}
-          showIntro={showWorkspaceIntro}
-          onSelectTrack={handleSelectTrack}
-          onOpenCoverPageBuilder={handleOpenCoverPageBuilder}
-          studentName={studentName}
-          sessionToken={studentSession?.token}
-          onSessionExpired={handleLogout}
-          theme={theme}
-          onToggleTheme={toggleTheme}
-        />
+        <Suspense fallback={pageLoading}>
+          <LandingPage
+            {...navigationActions}
+            showIntro={showWorkspaceIntro}
+            introRootRef={appRef}
+            onIntroFinish={finishIntro}
+            onOpenCoverPageBuilder={handleOpenCoverPageBuilder}
+            studentName={studentName}
+            sessionToken={studentSession?.token}
+            onSessionExpired={handleLogout}
+            theme={theme}
+            onToggleTheme={toggleTheme}
+          />
+        </Suspense>
       ) : currentView === 'cover-page-builder' ? (
         <>
           <Navbar {...navigationActions}
@@ -492,33 +528,39 @@ export default function App() {
                 <h1>Cover Page Builder</h1>
                 <p>Create an A4 cover for an assessment or lab report.</p>
               </header>
-              <LabCoverPageBuilder
-                studentName={studentName}
-                storageKey="universal-cover-v5"
-                defaultSubject={coverReturnTrack === 'genai' ? 'Building LLM Applications' : 'Frontend Development'}
-                defaultTitle="Assessment Cover Page"
-                titlePlaceholder="e.g., Assessment Cover Page"
-                defaultTag="Assessment 1"
-                defaultSemester="Semester 2"
-                accentColor="var(--color-accent-solid)"
-                universal
-                initialMode="assessment"
-                showFooter={false}
-              />
+              <Suspense fallback={pageLoading}>
+                <LabCoverPageBuilder
+                  studentName={studentName}
+                  storageKey="universal-cover-v5"
+                  defaultSubject={coverReturnTrack === 'genai' ? 'Building LLM Applications' : 'Frontend Development'}
+                  defaultTitle="Assessment Cover Page"
+                  titlePlaceholder="e.g., Assessment Cover Page"
+                  defaultTag="Assessment 1"
+                  defaultSemester="Semester 2"
+                  accentColor="var(--color-accent-solid)"
+                  universal
+                  initialMode="assessment"
+                  showFooter={false}
+                />
+              </Suspense>
             </div>
           </main>
         </>
       ) : currentView === 'html-css-track-select' || currentView === 'genai-track-select' ? (
-        <TrackAssessmentPage
-          {...navigationActions}
-          track={selectedTrack}
-          studentName={studentName}
-          onSelectAssessment={(num) => handleSelectAssessment(selectedTrack, num)}
-          onBackToLanding={handleBackToLanding}
-          onOpenCoverPageBuilder={handleOpenCoverPageBuilder}
-          theme={theme}
-          onToggleTheme={toggleTheme}
-        />
+        <Suspense fallback={pageLoading}>
+          <TrackAssessmentPage
+            key={studentSession.token + selectedTrack}
+            token={studentSession.token}
+            {...navigationActions}
+            track={selectedTrack}
+            studentName={studentName}
+            onSelectAssessment={(num) => handleSelectAssessment(selectedTrack, num)}
+            onBackToLanding={handleBackToLanding}
+            onOpenCoverPageBuilder={handleOpenCoverPageBuilder}
+            theme={theme}
+            onToggleTheme={toggleTheme}
+          />
+        </Suspense>
       ) : currentView === 'github-guide' ? (
         <>
           <Navbar {...navigationActions}
@@ -539,10 +581,12 @@ export default function App() {
               />
             </Suspense>
           </main>
-          <Footer
-            onBackToHome={handleBackToLanding}
-            studentName={studentName}
-          />
+          <Suspense fallback={pageLoading}>
+            <Footer
+              onBackToHome={handleBackToLanding}
+              studentName={studentName}
+            />
+          </Suspense>
         </>
       ) : currentView === 'pdf-guide' ? (
         <>
@@ -564,10 +608,12 @@ export default function App() {
               />
             </Suspense>
           </main>
-          <Footer
-            onBackToHome={handleBackToLanding}
-            studentName={studentName}
-          />
+          <Suspense fallback={null}>
+            <Footer
+              onBackToHome={handleBackToLanding}
+              studentName={studentName}
+            />
+          </Suspense>
         </>
       ) : currentView === 'web-lab-report' ? (
         <>
@@ -583,10 +629,12 @@ export default function App() {
               <WebLabReport studentName={studentName} onBackToAssessments={handleBackToTrackSelect} />
             </Suspense>
           </main>
-          <Footer
-            onBackToHome={handleBackToLanding}
-            studentName={studentName}
-          />
+          <Suspense fallback={null}>
+            <Footer
+              onBackToHome={handleBackToLanding}
+              studentName={studentName}
+            />
+          </Suspense>
         </>
       ) : currentView === 'genai-lab-report' ? (
         <>
@@ -602,10 +650,12 @@ export default function App() {
               <GenAiLabReport studentName={studentName} onBackToAssessments={handleBackToTrackSelect} />
             </Suspense>
           </main>
-          <Footer
-            onBackToHome={handleBackToLanding}
-            studentName={studentName}
-          />
+          <Suspense fallback={null}>
+            <Footer
+              onBackToHome={handleBackToLanding}
+              studentName={studentName}
+            />
+          </Suspense>
         </>
       ) : currentView === 'genai' ? (
         <>
@@ -628,10 +678,12 @@ export default function App() {
               />
             </Suspense>
           </main>
-          <Footer
-            onBackToHome={handleBackToLanding}
-            studentName={studentName}
-          />
+          <Suspense fallback={null}>
+            <Footer
+              onBackToHome={handleBackToLanding}
+              studentName={studentName}
+            />
+          </Suspense>
         </>
       ) : (
         <>
@@ -643,147 +695,62 @@ export default function App() {
             onToggleTheme={toggleTheme}
           />
           <main id="top" tabIndex={-1}>
-            <Hero
-              onBackToHome={handleBackToLanding}
-              onBackToAssessments={handleBackToTrackSelect}
-              studentName={studentName}
-              assessmentNumber={selectedAssessment}
-            />
-            <StructureSection
-              studentName={studentName}
-            />
-            <RequirementsSection
-              onOpenGithubGuide={handleOpenGithubGuide}
-              onOpenPdfGuide={handleOpenPdfGuide}
-              studentName={studentName}
-            />
-            <RubricSection />
+            <Suspense fallback={pageLoading}>
+              <Hero
+                onBackToHome={handleBackToLanding}
+                onBackToAssessments={handleBackToTrackSelect}
+                studentName={studentName}
+                assessmentNumber={selectedAssessment}
+              />
+              <StructureSection
+                studentName={studentName}
+              />
+              <RequirementsSection
+                onOpenGithubGuide={handleOpenGithubGuide}
+                onOpenPdfGuide={handleOpenPdfGuide}
+                studentName={studentName}
+              />
+              <RubricSection />
 
-            {/* Cover Page Builder */}
-            <section style={{ scrollMarginTop: '6rem' }} id="cover-page-builder-section">
-              <div className="wrap">
-                <Suspense fallback={pageLoading}>
+              {/* Cover Page Builder */}
+              <section style={{ scrollMarginTop: '6rem' }} id="cover-page-builder-section">
+                <div className="wrap">
                   <CoverPageBuilder studentName={studentName} track="html-css" assessmentNumber={selectedAssessment} />
-                </Suspense>
-              </div>
-            </section>
-
-            {/* Official Google Form Submission Action */}
-            <section id="submission-form" style={{ scrollMarginTop: '6rem' }}>
-              <div className="wrap">
-                <div className="submission-card">
-                  <div className="pill" style={{ marginBottom: '1rem', width: 'fit-content' }}>
-                    <span>Final Step · Official Submission</span>
-                  </div>
-                  <h2 style={{ fontSize: 'clamp(1.5rem, 3vw, 2.25rem)', marginBottom: '0.75rem', fontWeight: 700 }}>
-                    Ready to submit your portfolio?
-                  </h2>
-                  <p style={{ color: 'var(--color-text-secondary)', fontSize: '1rem', lineHeight: 1.6, maxWidth: '64ch', marginBottom: '2rem' }}>
-                    Make sure you have completed all 3 requirements before opening the submission form: your live deployed portfolio URL, your public GitHub repository link, and your exported full-page screenshot PDF.
-                  </p>
-
-                  <div className="submission-checklist-preview">
-                    <div className="sub-check-pill">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10B981" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <polyline points="20 6 9 17 4 12"></polyline>
-                      </svg>
-                      <span>1. Live Deployment URL</span>
-                    </div>
-                    <div className="sub-check-pill">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10B981" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <polyline points="20 6 9 17 4 12"></polyline>
-                      </svg>
-                      <span>2. Public GitHub Repo URL</span>
-                    </div>
-                    <div className="sub-check-pill">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10B981" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <polyline points="20 6 9 17 4 12"></polyline>
-                      </svg>
-                      <span>3. Full-Page Screenshot PDF</span>
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap', marginBlockStart: '2rem' }}>
-                    <a
-                      href="https://forms.gle/1wHqKKibLkC69xBJ7"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn btn-primary"
-                      id="btn-open-google-form"
-                      style={{
-                        minHeight: '48px',
-                        paddingInline: '28px',
-                        fontSize: '1rem',
-                        fontWeight: 600,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '0.625rem',
-                        textDecoration: 'none',
-                      }}
-                    >
-                      <span style={{ color: 'inherit', fontWeight: 600 }}>Open Google Form</span>
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ color: 'inherit' }}>
-                        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
-                        <polyline points="15 3 21 3 21 9"></polyline>
-                        <line x1="10" y1="14" x2="21" y2="3"></line>
-                      </svg>
-                    </a>
-                    <span style={{ fontSize: '0.8125rem', color: 'var(--color-text-tertiary)' }}>
-                      Opens Google Form in a new tab
-                    </span>
-                  </div>
-
-                  <div style={{ marginTop: '2.5rem', paddingTop: '1.5rem', borderTop: '1px solid var(--color-border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1rem' }}>
-                    <button
-                      type="button"
-                      onClick={handleBackToTrackSelect}
-                      className="btn-icon"
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '0.45rem',
-                        padding: '8px 16px',
-                        fontSize: '0.875rem',
-                        fontWeight: 600,
-                        color: 'var(--color-text-secondary)',
-                        borderRadius: '8px',
-                        border: '1px solid var(--color-border-default)',
-                        background: 'var(--color-bg-surface)',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                        <line x1="19" y1="12" x2="5" y2="12"></line>
-                        <polyline points="12 19 5 12 12 5"></polyline>
-                      </svg>
-                      <span>Choose Another Assessment</span>
-                    </button>
-                    <span style={{ fontSize: '0.8125rem', color: 'var(--color-text-tertiary)' }}>
-                      Want to switch tasks? Return to the assessment dashboard.
-                    </span>
-                  </div>
                 </div>
-              </div>
-            </section>
+              </section>
+
+              <section id="submission-form"><div className="wrap submission-card">
+                <h2>Submit your portfolio</h2>
+                <a className="btn btn-primary" href="#html-css-assessment-select">View assignment forms</a>
+              </div></section>
+            </Suspense>
           </main>
-          <Footer
-            onBackToHome={handleBackToLanding}
-            studentName={studentName}
-          />
+          <Suspense fallback={null}>
+            <Footer
+              onBackToHome={handleBackToLanding}
+              studentName={studentName}
+            />
+          </Suspense>
         </>
       )}
 
       {/* Global Realtime Online Clipboard Modal */}
-      {studentSession && !['student-chat','presentations','quizzes'].includes(currentView) && !showClipboardModal && <StudyChat key={studentSession.token} token={studentSession.token} />}
-      {studentSession && !['presentations','quizzes'].includes(currentView) && (
-        <OnlineClipboardModal
-          isOpen={showClipboardModal}
-          onClose={() => setShowClipboardModal(false)}
-          studentName={studentName}
-          canManageLinks={studentSession.student?.can_manage_links === true}
-          sessionToken={studentSession?.token}
-          onSessionExpired={handleLogout}
-        />
+      {studentSession && !['student-chat','presentations','quizzes'].includes(currentView) && !showClipboardModal && (
+        <Suspense fallback={null}>
+          <StudyChat key={studentSession.token} token={studentSession.token} />
+        </Suspense>
+      )}
+      {studentSession && !['presentations','quizzes'].includes(currentView) && (clipboardMounted || showClipboardModal) && (
+        <Suspense fallback={null}>
+          <OnlineClipboardModal
+            isOpen={showClipboardModal}
+            onClose={() => setShowClipboardModal(false)}
+            studentName={studentName}
+            canManageLinks={studentSession.student?.can_manage_links === true}
+            sessionToken={studentSession?.token}
+            onSessionExpired={handleLogout}
+          />
+        </Suspense>
       )}
     </div>
   );

@@ -2,19 +2,18 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   BarChart3, BookOpen, Check, ChevronRight, ClipboardList, Clock3,
   FilePlus2, GraduationCap, LayoutDashboard, LoaderCircle, Plus, Search,
-  Users, X, ListChecks,
+  Users, ListChecks, Edit3, Trash2,
 } from 'lucide-react';
 import {
-  createInstructorAssessment,
   fetchInstructorDashboard,
   isStudentAuthError,
 } from '../lib/supabase';
 
-const emptyForm = {
-  title: '', track: 'Frontend Development', assessment_type: 'theory',
-  description: '', instructions: '', resource_url: '', due_at: '',
-  points: '100', status: 'draft',
-};
+import AssignmentEditor from './AssignmentEditor';
+import AssignmentReview from './AssignmentReview';
+import AssessmentEditForm from './AssessmentEditForm';
+import { assignmentRpc } from '../lib/assignments';
+import './Assignments.css';
 
 function formatDate(value) {
   if (!value) return 'No deadline';
@@ -33,8 +32,6 @@ export default function InstructorDashboard({ session, onLogout }) {
   const [activeTab, setActiveTab] = useState('overview');
   const [query, setQuery] = useState('');
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState(emptyForm);
-  const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
 
   async function loadDashboard() {
@@ -56,32 +53,6 @@ export default function InstructorDashboard({ session, onLogout }) {
     if (!needle) return data.students;
     return data.students.filter(student => [student.username, student.roll_number].filter(Boolean).some(value => value.toLowerCase().includes(needle)));
   }, [data.students, query]);
-
-  function updateField(event) {
-    const { name, value } = event.target;
-    setForm(current => ({ ...current, [name]: value }));
-  }
-
-  async function submitAssessment(event) {
-    event.preventDefault();
-    setSaving(true);
-    setSaveMessage('');
-    const result = await createInstructorAssessment({
-      ...form,
-      points: Number(form.points),
-      due_at: form.due_at ? new Date(form.due_at).toISOString() : '',
-    }, session.token);
-    setSaving(false);
-    if (isStudentAuthError(result.error)) return onLogout?.();
-    if (result.error) {
-      setSaveMessage(result.error.message || 'Assessment could not be created.');
-      return;
-    }
-    setForm(emptyForm);
-    setSaveMessage(form.status === 'published' ? 'Assessment published.' : 'Draft saved.');
-    setShowForm(false);
-    await loadDashboard();
-  }
 
   return (
     <main className="instructor-dashboard wrap" tabIndex={-1}>
@@ -111,6 +82,7 @@ export default function InstructorDashboard({ session, onLogout }) {
 
       {error && <div className="instructor-alert" role="alert">{error} <button type="button" onClick={loadDashboard}>Try again</button></div>}
 
+      {saveMessage && <p role="status">{saveMessage}</p>}
       {loading ? (
         <div className="instructor-loading" role="status"><LoaderCircle size={22} className="instructor-spin" /> Loading dashboard data…</div>
       ) : (
@@ -128,7 +100,7 @@ export default function InstructorDashboard({ session, onLogout }) {
             <div className="instructor-overview-grid">
               <section className="instructor-panel instructor-panel-wide">
                 <div className="instructor-panel-heading"><div><span className="instructor-panel-eyebrow">Live catalogue</span><h2>Recent assessments</h2></div><button type="button" className="instructor-text-button" onClick={() => setActiveTab('assessments')}>View all <ChevronRight size={15} /></button></div>
-                {data.assessments.length ? <AssessmentList assessments={data.assessments.slice(0, 5)} /> : <EmptyState onAdd={() => setShowForm(true)} />}
+                {data.assessments.length ? <AssessmentList token={session.token} onPublished={loadDashboard} assessments={data.assessments.slice(0, 5)} /> : <EmptyState onAdd={() => setShowForm(true)} />}
               </section>
               <section className="instructor-panel">
                 <div className="instructor-panel-heading"><div><span className="instructor-panel-eyebrow">Classroom</span><h2>Student activity</h2></div><GraduationCap size={20} /></div>
@@ -142,7 +114,7 @@ export default function InstructorDashboard({ session, onLogout }) {
           {activeTab === 'assessments' && (
             <section className="instructor-panel">
               <div className="instructor-panel-heading"><div><span className="instructor-panel-eyebrow">Manual publishing</span><h2>Assessment library</h2></div><button type="button" className="instructor-secondary-action" onClick={() => setShowForm(true)}><Plus size={17} /> New assessment</button></div>
-              {data.assessments.length ? <AssessmentList assessments={data.assessments} /> : <EmptyState onAdd={() => setShowForm(true)} />}
+              {data.assessments.length ? <AssessmentList token={session.token} onPublished={loadDashboard} assessments={data.assessments} /> : <EmptyState onAdd={() => setShowForm(true)} />}
             </section>
           )}
 
@@ -155,13 +127,34 @@ export default function InstructorDashboard({ session, onLogout }) {
         </>
       )}
 
-      {showForm && <div className="instructor-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setShowForm(false); }}><section className="instructor-modal" role="dialog" aria-modal="true" aria-labelledby="assessment-form-title"><div className="instructor-modal-heading"><div><span className="instructor-panel-eyebrow">New brief</span><h2 id="assessment-form-title">Add assessment</h2></div><button type="button" className="instructor-close" onClick={() => setShowForm(false)} aria-label="Close"><X size={18} /></button></div><form onSubmit={submitAssessment} className="instructor-form"><label>Assessment title<input name="title" value={form.title} onChange={updateField} placeholder="e.g. Responsive portfolio website" required maxLength={160} /></label><div className="instructor-form-row"><label>Course track<select name="track" value={form.track} onChange={updateField}><option>Frontend Development</option><option>LLM Applications</option><option>General</option></select></label><label>Type<select name="assessment_type" value={form.assessment_type} onChange={updateField}><option value="theory">Theory</option><option value="lab">Lab</option><option value="project">Project</option><option value="quiz">Quiz</option></select></label></div><div className="instructor-form-row"><label>Due date<input type="datetime-local" name="due_at" value={form.due_at} onChange={updateField} /></label><label>Maximum points<input type="number" name="points" min="1" max="1000" value={form.points} onChange={updateField} required /></label></div><label>Short description<textarea name="description" value={form.description} onChange={updateField} rows="3" placeholder="What should students build or demonstrate?" /></label><label>Instructions<textarea name="instructions" value={form.instructions} onChange={updateField} rows="5" placeholder="Add requirements, submission steps, or evaluation notes." /></label><label>Resource link <span className="instructor-optional">optional</span><input type="url" name="resource_url" value={form.resource_url} onChange={updateField} placeholder="https://…" /></label><div className="instructor-publish-choice"><label className={form.status === 'draft' ? 'selected' : ''}><input type="radio" name="status" value="draft" checked={form.status === 'draft'} onChange={updateField} /> Save draft</label><label className={form.status === 'published' ? 'selected' : ''}><input type="radio" name="status" value="published" checked={form.status === 'published'} onChange={updateField} /> Publish now</label></div>{saveMessage && <p className="instructor-form-message" role="status">{saveMessage}</p>}<div className="instructor-form-actions"><button type="button" className="instructor-cancel" onClick={() => setShowForm(false)}>Cancel</button><button type="submit" className="instructor-primary-action" disabled={saving}>{saving ? 'Saving…' : form.status === 'published' ? 'Publish assessment' : 'Save draft'}</button></div></form></section></div>}
+      {showForm && <AssignmentEditor token={session.token} onClose={() => setShowForm(false)}
+        onSaved={message => { setShowForm(false); setSaveMessage(message); void loadDashboard(); }} />}
     </main>
   );
 }
 
-function AssessmentList({ assessments }) {
-  return <div className="instructor-assessment-list">{assessments.map(item => <article className="instructor-assessment-row" key={item.id}><span className={`instructor-assessment-mark ${item.status}`}><ClipboardList size={17} /></span><div className="instructor-assessment-copy"><strong>{item.title}</strong><span>{item.track} · {item.assessment_type} · {item.points} points</span></div><div className="instructor-assessment-meta"><span className={`instructor-status ${item.status}`}>{item.status}</span><span>{formatDate(item.due_at)}</span></div></article>)}</div>;
+function AssessmentList({ assessments, token, onPublished }) {
+  const [open, setOpen] = useState(null);
+  const [editing, setEditing] = useState(null);
+  async function remove(item) {
+    if (!window.confirm(`Delete “${item.title}”? This removes its submissions and cannot be undone.`)) return;
+    try { await assignmentRpc('delete_assignment_form', token, { id: item.id }); onPublished(); }
+    catch (error) { window.alert(error.message || 'The assessment could not be deleted.'); }
+  }
+  return <div className="instructor-assessment-list">{assessments.map(item =>
+    <div key={item.id}>
+      <button type="button" className="instructor-assessment-row assignment-review-toggle"
+        aria-expanded={open === item.id} onClick={() => setOpen(id => id === item.id ? null : item.id)}>
+        <span className={`instructor-assessment-mark ${item.status}`}><ClipboardList size={17} /></span>
+        <span className="instructor-assessment-copy"><strong>{item.title}</strong><span>{item.track} · {item.assessment_type} · {item.points} points</span></span>
+        <span className="instructor-assessment-meta"><span className={`instructor-status ${item.status}`}>{item.status}</span><span>{formatDate(item.due_at)}</span></span>
+        <ChevronRight size={16} />
+      </button>
+      <div className="assignment-list-actions"><button type="button" className="instructor-text-button" onClick={() => setEditing(item)}><Edit3 size={14} /> Edit</button><button type="button" className="instructor-text-button assignment-delete" onClick={() => remove(item)}><Trash2 size={14} /> Delete</button></div>
+      {open === item.id && <AssignmentReview brief={item} token={token} onPublished={onPublished} />}
+      {editing?.id === item.id && <AssessmentEditForm brief={item} token={token} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); onPublished(); }} />}
+    </div>
+  )}</div>;
 }
 
 function EmptyState({ onAdd }) {

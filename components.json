@@ -15,6 +15,7 @@
     "ui": "@/components/ui"
   },
   "registries": {
-    "@skiper-ui": "https://skiper-ui.com/registry/{name}.json"
+    "@skiper-ui": "https://skiper-ui.com/registry/{name}.json",
+    "@beui": "https://beui.dev/r/{name}.json"
   }
 }

@@ -117,6 +117,14 @@ Apply [supabase-schema.sql](supabase-schema.sql) (or your project migrations) in
 - **`public` schema:** `students`, `class_links` (RLS-protected, accessed only via RPCs)
 - **`private` schema:** `student_credentials`, `student_sessions`, `class_link_instructor`, `student_chat_messages`, `study_usage`, `assessments`, `class_polls`, `class_poll_votes`, `presentation_events`, `presentation_ratings`
 
+### Assignment forms
+
+After the base schema and login migrations, run [supabase-assignments.sql](supabase-assignments.sql) in the same Supabase project before deploying the client. Existing published briefs keep their resource links and accept a submission link or PDF.
+
+In the instructor dashboard, choose **Add assessment** to attach resources and define the link and PDF fields students should complete. Publish immediately or save a draft and publish it from the assessment library. Students open the form from their course. **General** assignments appear in both courses. Expand a published assessment in the instructor dashboard to review submissions.
+
+PostgreSQL stores PDF bytes privately and sends them only on download. Each PDF can be up to 5 MB, with a combined limit of 10 MB per form or submission. Each student gets one timestamped submission per assessment.
+
 ### Granting Instructor / Admin Access
 
 The portal uses administrator-provisioned accounts in `public.students`. Instructor/admin capabilities (managing class links, instructor dashboard, creating polls/presentations, pinning any chat message, and moderating/deleting chat messages) are controlled by `private.class_link_instructor`:
@@ -131,6 +139,8 @@ ON CONFLICT (singleton) DO UPDATE SET student_id = excluded.student_id;
 ```
 
 Replace `'instructor@example.com'` with the instructor's active `username`. After signing in (or refreshing), the instructor sees the posting, pinning, moderation, and dashboard controls.
+
+For the current instructor account, run [supabase-instructor-yash.sql](supabase-instructor-yash.sql). It assigns `yash@niat.in` the instructor role used by assessment creation and publishing.
 
 ---
 

@@ -63,6 +63,20 @@ button.portal-brand { cursor: pointer; }
 }
 .portal-nav-button:hover { background: var(--color-bg-surface-alt); border-color: var(--color-border-strong); }
 .portal-theme-button { padding: 0; }
+.viewer-count { display: inline-flex; align-items: center; gap: .12rem; color: var(--color-text-secondary); font-size: .74rem; font-weight: 650; white-space: nowrap; }
+.viewer-count-number { display: inline-flex; overflow: hidden; line-height: 1.1em; }
+.viewer-count-slot { position: relative; display: inline-block; width: .62em; height: 1.1em; text-align: center; }
+.viewer-count-space { visibility: hidden; }
+.viewer-count-column {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1em;
+  transition: transform 720ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+.viewer-count-column > span { height: 1.1em; }
 .portal-clipboard-count {
   min-width: 0.55rem;
   min-height: 0.55rem;
@@ -110,7 +124,7 @@ button.portal-brand { cursor: pointer; }
 }
 .portal-menu-dialog::backdrop { background: var(--color-bg-canvas); }
 html:has(.portal-menu-dialog[open]) { overflow: hidden; scrollbar-gutter: auto; }
-html:has(.portal-menu-dialog[open]) .workspace-side-rays { display: none; }
+html:has(.portal-menu-dialog[open]) .workspace-galaxy { display: none; }
 .portal-menu-top {
   display: flex;
   flex-shrink: 0;
@@ -609,6 +623,7 @@ button.portal-assessment-row:hover { background: var(--color-bg-surface-alt); }
   }
 
   .cpb-spinner, .spin-animate, .lab-cover-spinner { animation: none; }
+  .viewer-count-column { transition: none; }
   .lab-cover-view-highlight { transition-duration: 0s; }
   .clipboard-copy-label > span { transition-property: opacity; }
   .clipboard-copy-confirmation, .clipboard-copy-btn.copied .clipboard-copy-label > :first-child { transform: none; }

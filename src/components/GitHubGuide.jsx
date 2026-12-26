@@ -275,7 +275,7 @@ Write 2 or 3 lines in your own words.`;
     },
     {
       id: 'copiedLink',
-      label: 'Copied public GitHub repo link and submitted in the official Gen AI Assessment Google Form',
+      label: 'Copied public GitHub repo link and submitted in the published Gen AI assignment form',
     },
   ];
 
@@ -974,7 +974,7 @@ Write 2 or 3 lines in your own words.`;
                 <div style={{ flex: 1, minWidth: '220px' }}>
                   <strong style={{ display: 'block', fontSize: '0.95rem' }}>Submit Your Project Response</strong>
                   <span style={{ fontSize: '0.8125rem', color: 'var(--color-text-secondary)' }}>
-                    Paste your public GitHub repository URL and live deployed link into the official Google Form.
+                    Paste your public GitHub repository URL and live deployed link into the published assignment form.
                   </span>
                 </div>
                 <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -991,7 +991,7 @@ Write 2 or 3 lines in your own words.`;
                     rel="noopener noreferrer"
                     className="btn btn-primary btn-sm"
                   >
-                    <span>Open Submission Form</span>
+                    <span>View assignment forms</span>
                   </a>
                 </div>
               </div>

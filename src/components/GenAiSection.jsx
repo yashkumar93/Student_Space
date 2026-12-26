@@ -14,7 +14,7 @@ const CATEGORY_COLORS = {
   'Creative & Interactive': { bg: 'rgba(168, 85, 247, 0.12)', border: 'rgba(168, 85, 247, 0.3)', text: '#C084FC' },
 };
 
-export const GENAI_SUBMISSION_FORM_URL = 'https://forms.gle/4u63uAuy5ygU3q9b9';
+import { GENAI_SUBMISSION_FORM_URL } from '../data/classLinks';
 
 export default function GenAiSection({
   studentName,
@@ -215,7 +215,7 @@ export default function GenAiSection({
                 className="btn btn-primary"
                 style={{ fontSize: '0.875rem', padding: '8px 16px', display: 'inline-flex', alignItems: 'center', gap: '0.5rem', textDecoration: 'none' }}
               >
-                <span>Open Submission Form</span>
+                <span>View assignment forms</span>
               </a>
             </div>
 
@@ -572,7 +572,7 @@ export default function GenAiSection({
                       <span>Export &amp; save the full capture as a <strong>.PDF</strong> document</span>
                     </li>
                     <li>
-                      <span>Upload the PDF directly into the Google Form</span>
+                      <span>Upload the PDF directly into the published assignment form</span>
                     </li>
                   </ul>
 
@@ -611,7 +611,7 @@ export default function GenAiSection({
                   Ready to submit your Gen AI Project?
                 </h2>
                 <p className="genai-submission-desc">
-                  Submit your responses, live deployment URL (any host), public GitHub repo, and full-page screenshot PDF for your allocated Generative AI project using the official Google Form.
+                  Submit your responses, live deployment URL (any host), public GitHub repo, and full-page screenshot PDF for your allocated Generative AI project using the published assignment form.
                 </p>
 
                 <div className="submission-checklist-preview" style={{ marginBlockEnd: '1.75rem' }}>
@@ -637,14 +637,14 @@ export default function GenAiSection({
                     className="btn btn-primary genai-submit-link-btn"
                     id="btn-genai-google-form"
                   >
-                    <span>Open Gen AI Submission Form</span>
+                    <span>View assignment forms</span>
                   </a>
 
                   <button
                     type="button"
                     onClick={handleCopyFormLink}
                     className="btn-icon genai-copy-form-btn"
-                    title="Copy Google Form URL to clipboard"
+                    title="Copy course assignments link to clipboard"
                   >
                     {copiedFormLink ? (
                       <span style={{ color: '#10B981', fontWeight: 600 }}>Copied Form Link</span>
@@ -654,7 +654,7 @@ export default function GenAiSection({
                   </button>
 
                   <span className="genai-submission-hint">
-                    Opens Google Form in a new tab to record your responses.
+                    Choose your published assessment to submit your work.
                   </span>
                 </div>
 

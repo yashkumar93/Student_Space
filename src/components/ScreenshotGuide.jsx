@@ -147,7 +147,7 @@ export default function ScreenshotGuide({
 
   const submissionUrl = isGenAi
     ? GENAI_SUBMISSION_FORM_URL
-    : 'https://forms.gle/1wHqKKibLkC69xBJ7';
+    : new URL('#html-css-assessment-select', window.location.href).href;
 
   const copyFormLink = () => {
     if (navigator.clipboard) {
@@ -247,7 +247,7 @@ export default function ScreenshotGuide({
           <p className="hero-desc" style={{ maxWidth: '68ch', marginBottom: '2rem' }}>
             {isGenAi
               ? `Take a high-resolution, full-page screenshot of your live Generative AI application using the free GoFullPage Chrome extension, save it as a PDF, and upload it to the official assessment form. It takes under 3 minutes.`
-              : 'Take a full page screenshot of your live website with a free Chrome extension, save it as a PDF, and upload it to the Google Form. It takes about 3 minutes.'}
+              : 'Take a full page screenshot of your live website with a free Chrome extension, save it as a PDF, and upload it to the published assignment form. It takes about 3 minutes.'}
           </p>
 
           {/* Personalized Gen AI Project Banner Card */}
@@ -551,7 +551,7 @@ export default function ScreenshotGuide({
                       textDecoration: 'none',
                     }}
                   >
-                    <span>Open Submission Form</span>
+                    <span>View assignment forms</span>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
                       <polyline points="15 3 21 3 21 9"></polyline>
@@ -669,7 +669,7 @@ export default function ScreenshotGuide({
               <div className="faq-card">
                 <h4>Where do I submit the PDF document?</h4>
                 <p>
-                  Upload your exported PDF into the official <strong>Gen AI Assessment Google Form</strong> ({GENAI_SUBMISSION_FORM_URL}) along with your live URL and public GitHub link.
+                  Upload your exported PDF into the official <strong>Gen AI assignment form</strong> ({GENAI_SUBMISSION_FORM_URL}) along with your live URL and public GitHub link.
                 </p>
               </div>
             ) : null}
