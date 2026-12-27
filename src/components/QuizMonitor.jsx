@@ -8,7 +8,7 @@ function status(s) {
   if (s.locked) return 'Locked by instructor';
   return s.reason || (!s.attempt ? 'Not started' : s.offline ? 'Connection lost' : 'In progress');
 }
-const latestViolation = (s) => s.violations && s.events?.find((event) => event.counted)?.event;
+const latestViolation = (s) => s.latest_violation || (s.violations && s.events?.find((event) => event.counted)?.event);
 function download(students) {
   const rows = [
     ['Student', 'Roll number', 'Status', 'Answered', 'Violations', 'Marks', 'Submitted at', 'Latest counted violation'],
@@ -122,6 +122,7 @@ export default function QuizMonitor({ quiz, session, back }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [student, select] = useState(null);
+  const [auditOpen, setAuditOpen] = useState(false);
   const [revision, reload] = useState(0);
   const [action, setAction] = useState(null);
   const [acting, setActing] = useState(false);
@@ -135,9 +136,11 @@ export default function QuizMonitor({ quiz, session, back }) {
       if (!active || busy || document.hidden) return;
       busy = true;
       try {
-        const response = await quizRpc(session, 'admin_monitor', { quiz: quiz.id });
+        const response = await quizRpc(session, 'admin_monitor', {
+          quiz: quiz.id, review_student: student, include_audit: auditOpen,
+        });
         if (!active) return;
-        setData(response);
+        setData({ ...response, reviewStudent: student, auditLoaded: auditOpen });
         setError('');
         if (response.ended_at) {
           clearInterval(interval);
@@ -163,7 +166,7 @@ export default function QuizMonitor({ quiz, session, back }) {
       document.removeEventListener('visibilitychange', refresh);
       if (channel) void supabase.removeChannel(channel);
     };
-  }, [quiz.id, revision, session.token]);
+  }, [quiz.id, revision, session.token, student, auditOpen]);
   const students = data?.students || [];
   const ended = data?.ended_at || quiz.ended_at;
   const ending = action === 'end';
@@ -234,7 +237,8 @@ export default function QuizMonitor({ quiz, session, back }) {
       {error && <p role="alert">{error}</p>}
       {data && (
         <>
-          {current && (
+          {current && data.reviewStudent !== student && <p role="status">Loading student review…</p>}
+          {current && data.reviewStudent === student && (
             <Review
               key={student + '-' + current.submitted}
               row={current}
@@ -293,9 +297,10 @@ export default function QuizMonitor({ quiz, session, back }) {
               </table>
             </div>
           </section>
-          <details className="q-paper">
+          <details className="q-paper" onToggle={(event) => setAuditOpen(event.currentTarget.open)}>
             <summary>Audit log</summary>
-            {data.audit?.map((log, i) => (
+            {auditOpen && !data.auditLoaded && <p role="status">Loading audit log…</p>}
+            {auditOpen && data.audit?.map((log, i) => (
               <p key={i}>
                 {new Date(log.logged).toLocaleString()} · {log.action}{' '}
                 {studentNames.get(log.student)} · {log.detail}

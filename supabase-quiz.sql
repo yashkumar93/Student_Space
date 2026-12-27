@@ -514,8 +514,14 @@ begin
         select v.attempt, jsonb_agg(to_jsonb(v)-'attempt' order by v.logged desc) as events
         from private.quiz_violations v
         join private.quiz_attempts at on at.id=v.attempt
-        where at.quiz=qid
+        where at.quiz=qid and (not (p_data ? 'review_student') or at.student=(p_data->>'review_student')::bigint)
         group by v.attempt
+      ),
+      latest as (
+        select distinct on (v.attempt) v.attempt, v.event
+        from private.quiz_violations v join private.quiz_attempts at on at.id=v.attempt
+        where at.quiz=qid and at.violations>0 and v.counted
+        order by v.attempt, v.logged desc
       )
       select jsonb_agg(jsonb_build_object(
         'student',s.id,'name',s.username,'roll',s.roll_number,'attempt',a.id,'deadline',a.deadline,
@@ -523,6 +529,7 @@ begin
         'started',a.started,'submitted',a.submitted,'reason',a.reason,'score',a.score,'locked',a.locked,
         'extra',coalesce(ad.minutes,0),
         'violations',a.violations,'answered',coalesce(ans.answered,0),
+        'latest_violation',latest.event,
         'events',ev.events)
         order by s.username)
       from public.students s
@@ -530,8 +537,10 @@ begin
       left join private.quiz_adjustments ad on ad.student=s.id and ad.quiz=qid
       left join ans on ans.attempt=a.id
       left join ev on ev.attempt=a.id
+      left join latest on latest.attempt=a.id
       where s.id<>uid and (s.is_active or a.id is not null)),'[]'::jsonb),
-    'audit',(select jsonb_agg(to_jsonb(l) order by logged desc) from private.quiz_audit_log l where quiz=qid));
+    'audit',case when coalesce((p_data->>'include_audit')::boolean,true) then
+      (select jsonb_agg(to_jsonb(l) order by logged desc) from private.quiz_audit_log l where quiz=qid) end);
 end $$;
 
 create or replace function public.quiz_admin_lock(p_session_token text,p_data jsonb) returns void

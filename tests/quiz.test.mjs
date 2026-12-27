@@ -182,6 +182,14 @@ test('Ending a quiz grades saved answers once and preserves receipts and events'
     assert.equal(row.score, 2);
     assert.equal(row.locked, false);
     assert.equal(row.events[0].event, 'copy');
+    const summary = await rpc('quiz_admin_monitor', admin, { quiz, review_student: null, include_audit: false });
+    const summaryRow = summary.students.find((s) => s.student === row.student);
+    assert.equal(summaryRow.latest_violation, 'copy');
+    assert.equal(summaryRow.events, null);
+    assert.equal(summary.audit, null);
+    const review = await rpc('quiz_admin_monitor', admin, { quiz, review_student: row.student, include_audit: true });
+    assert.deepEqual(review.students.find((s) => s.student === row.student).events, row.events);
+    assert.deepEqual(review.audit, report.audit);
     await assert.rejects(rpc('quiz_admin_reopen', admin, { quiz, student: 2, minutes: 5, reason: 'Review' }), /ended/);
     const empty = await rpc('quiz_admin_save', admin, sample);
     await rpc('quiz_admin_end', admin, { quiz: empty });
