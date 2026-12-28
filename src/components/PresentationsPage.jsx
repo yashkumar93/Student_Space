@@ -1,3 +1,4 @@
+import { toast } from '@/components/ui/toast';
 import React, { useEffect, useRef, useState } from 'react';
 import { callSessionRpc } from '../lib/supabase';
 import './PresentationsPage.css';
@@ -101,7 +102,8 @@ export default function PresentationsPage({ session, snapshot, error, refresh })
     setBusy(true);
     const result = await callSessionRpc(rpc, args, session.token);
     setBusy(false);
-    setNotice(result.error ? (result.error.code === 'P0001' ? result.error.message : 'Could not save. Please try again.') : confirmation);
+    setNotice(result.error ? (result.error.code === 'P0001' ? result.error.message : 'Could not save. Please try again.') : '');
+    if (!result.error) toast({ state: 'success', message: confirmation });
     refresh();
     return !result.error;
   }

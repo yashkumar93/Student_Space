@@ -1,3 +1,4 @@
+import { toast } from '@/components/ui/toast';
 import React, { useEffect, useRef, useState } from 'react';
 import { callSessionRpc, isStudentAuthError } from '../lib/supabase';
 import './PollsPage.css';
@@ -102,7 +103,8 @@ export default function PollsPage({ session, onExpired }) {
     const { error } = await callSessionRpc(name, args, session.token);
     setBusy(false);
     if (isStudentAuthError(error)) { expired.current(); return false; }
-    setMessage(error ? (error.code === 'P0001' ? error.message : 'Could not save. Check your connection and try again.') : success);
+    setMessage(error ? (error.code === 'P0001' ? error.message : 'Could not save. Check your connection and try again.') : '');
+    if (!error) toast({ state: 'success', message: success });
     refresh(n => n + 1);
     return !error;
   }

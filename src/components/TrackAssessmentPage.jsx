@@ -1,3 +1,4 @@
+import { toast } from '@/components/ui/toast';
 import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, FileText } from 'lucide-react';
 import Navbar from './Navbar';
@@ -29,6 +30,7 @@ function AssignmentDetail({ brief, token, onBack, onSubmitted }) {
       }));
       if (!answers.some(Boolean)) throw new Error('Add at least one link or PDF before submitting.');
       const receipt = await assignmentRpc('submit_assignment_form', token, { id: brief.id, answers });
+      toast({ state: 'success', message: 'Work submitted.' });
       onSubmitted(receipt);
     } catch (err) {
       setError(err.message || 'Your work could not be submitted. Try again.');

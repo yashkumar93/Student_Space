@@ -1,3 +1,4 @@
+import { SoundToggle } from '@/components/ui/sound';
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Menu, Moon, Sun, X } from 'lucide-react';
 import NumberTicker from './NumberTicker';
@@ -140,8 +141,9 @@ export default function Navbar({
             </button>
           )}
           <NumberTicker value={activeViewers} label={String(activeViewers) + ' active viewers'} />
+          <SoundToggle />
           {onToggleTheme && (
-            <button type="button" className="portal-nav-button portal-theme-button" onClick={onToggleTheme} aria-label={themeLabel} title={themeLabel}>
+            <button type="button" data-slot="switch" aria-pressed={theme === 'dark'} className="portal-nav-button portal-theme-button" onClick={onToggleTheme} aria-label={themeLabel} title={themeLabel}>
               <ThemeIcon size={17} aria-hidden="true" />
             </button>
           )}

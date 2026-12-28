@@ -67,9 +67,9 @@ try {
   await shelf.getByRole('button', { name: /Layout lab/ }).waitFor();
   assert.equal(await shelf.getByRole('button').count(), 4);
   assert.equal(await shelf.getByRole('button', { pressed: true }).count(), 0);
-  const sounds = pupil.getByRole('switch', { name: 'Book sounds' });
+  const sounds = pupil.getByRole('button', { name: 'Mute interface sounds' }).last();
   await sounds.click();
-  assert.equal(await sounds.getAttribute('aria-checked'), 'true');
+  assert.equal(await sounds.getAttribute('aria-pressed'), 'true');
   await sounds.click();
   for (const width of [1280, 320, 390]) {
     await pupil.setViewportSize({ width, height: 840 });

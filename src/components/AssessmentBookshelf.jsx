@@ -1,6 +1,6 @@
-﻿import React, { useState } from 'react';
+import React from 'react';
+import { SoundToggle } from '@/components/ui/sound';
 import { Bookshelf } from './motion/bookshelf';
-import { Switch } from './motion/switch';
 import './AssessmentBookshelf.css';
 
 const types = { theory: 'Theory', lab: 'Lab', project: 'Project', quiz: 'Quiz' };
@@ -12,7 +12,6 @@ const bindings = [
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 
 export default function AssessmentBookshelf({ briefs, selected, onSelect }) {
-  const [sound, setSound] = useState(false);
   const books = briefs.map((brief, index) => {
     const [color, thickness] = bindings[index % bindings.length];
     const author = types[brief.assessment_type] || 'Assessment';
@@ -24,8 +23,8 @@ export default function AssessmentBookshelf({ briefs, selected, onSelect }) {
   return <div className="assessment-library">
     <div className="assessment-stage">
       <Bookshelf className="assessment-books" books={books} value={selected ?? null} onValueChange={onSelect}
-        height={450} gap={4} openGap={20} labels={{ label: 'Assessment bookshelf' }} sound={sound} />
+        height={450} gap={4} openGap={20} labels={{ label: 'Assessment bookshelf' }} />
     </div>
-    <Switch className="assessment-sound" label="Book sounds" checked={sound} onCheckedChange={setSound} />
+    <SoundToggle className="justify-self-end" />
   </div>;
 }

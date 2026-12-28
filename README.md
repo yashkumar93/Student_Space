@@ -9,7 +9,7 @@ Student Space is a student and instructor portal for coursework, classroom colla
 - **Course tracks** for Frontend Development and LLM Applications, with assessment briefs, lab guidance, rubrics, and submission resources.
 - **Cover Page Builder** with editable A4 previews and PDF export or attachment.
 - **Profile settings** for roll number, avatar appearance, and password changes.
-- **Student chat** for class discussion, with instructor pinning and message deletion controls.
+- **Student chat** with grouped messages, reactions, typing indicators, read receipts, file sharing, instructor pins and deletion controls.
 - **Live Clipboard** for shared class links, code, notes, and prompts.
 - **Class polls** with one vote per student and results after the poll closes.
 - **Presentations** with instructor-managed events and anonymous peer ratings.
@@ -87,6 +87,7 @@ Use a separate Supabase staging project before changing production. Apply SQL sc
 1. Apply `supabase-schema.sql`.
 2. Apply `supabase-login.sql`.
 3. Apply `supabase-quiz.sql`.
+   Then apply `supabase-student-chat.sql` for Student Chat, including upgrades. The room shares the existing student session and quiz restrictions. Previously shared files remain available for download. Private file data is fetched separately and removed with the message.
 4. Create student accounts and credentials using the project's provisioning process.
 5. Add the instructor account to `private.class_link_instructor`.
 6. If scheduled quiz expiry is required, enable Supabase Cron and verify the `space-quiz-expiry` job exists.
@@ -126,6 +127,7 @@ npm run build           # Build production assets into dist/
 npm run preview         # Preview the built app with local API middleware
 npm test                # Run Node tests, SQL/PGlite workflows, and concurrency checks
 npm run test:quiz-browser # Run the Chrome quiz browser workflow
+node tests/student-chat-browser.mjs # Test two chat sessions against local Postgres
 node tests/assignments-browser.mjs # Run assignment browser workflow
 node tests/quiz-local-load.mjs     # Run a local 50-student quiz load exercise
 ```

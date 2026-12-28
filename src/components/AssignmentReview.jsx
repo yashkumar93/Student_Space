@@ -1,3 +1,4 @@
+import { toast } from '@/components/ui/toast';
 import React, { useEffect, useState } from 'react';
 import AssignmentMaterials from './AssignmentMaterials';
 import { assignmentRpc } from '../lib/assignments';
@@ -20,6 +21,7 @@ export default function AssignmentReview({ brief, token, onPublished }) {
     setError('');
     try {
       await assignmentRpc('publish_assignment_form', token, { id: brief.id });
+      toast({ state: 'success', message: 'Assessment published.' });
       onPublished();
     } catch (err) { setError(err.message); }
     finally { setBusy(false); }

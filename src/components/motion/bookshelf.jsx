@@ -3,7 +3,6 @@
 
 import { animate, motion, useMotionValue, useReducedMotion, useSpring, useTransform } from "motion/react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createBookSounds } from "@/lib/book-sounds";
 import { EASE_OUT, SPRING_MOUSE } from "@/lib/ease";
 import { useHoverCapable } from "@/lib/hooks/use-hover-capable";
 import { useHydratedReducedMotion } from "@/lib/hooks/use-hydrated";
@@ -96,7 +95,6 @@ export function Bookshelf({
   gap = 3,
   openGap = 16,
   tilt = true,
-  sound = false,
   labels,
   className
 }) {
@@ -105,20 +103,6 @@ export function Bookshelf({
   const canHover = useHoverCapable();
 
   // Created on first use, so a silent shelf never touches Web Audio.
-  const soundsRef = useRef(null);
-  const sounds = useCallback(() => {
-    if (!sound) return null;
-    soundsRef.current ??= createBookSounds();
-    return soundsRef.current;
-  }, [sound]);
-  useEffect(
-    () => () => {
-      soundsRef.current?.dispose();
-      soundsRef.current = null;
-    },
-    [],
-  );
-
   const [uncontrolled, setUncontrolled] = useState(defaultValue);
   const openId = value !== undefined ? value : uncontrolled;
   const openIndex = books.findIndex((b) => b.id === openId);
@@ -134,10 +118,8 @@ export function Bookshelf({
       if (value === undefined) setUncontrolled(id);
       onValueChange?.(id);
       // A switch plays only the new book's slide; two at once is noise.
-      if (id === null) sounds()?.push();
-      else sounds()?.pull();
     },
-    [openId, value, onValueChange, sounds],
+    [openId, value, onValueChange],
   );
 
   const cover = Math.round(height * coverRatio);
@@ -195,8 +177,6 @@ export function Bookshelf({
 
   const onPointerDown = (e) => {
     swallowClick.current = false;
-    // Browsers only start audio from a gesture; unlock it on the first press.
-    sounds()?.prepare();
     if (!overflowing) return;
     pan.stop();
     drag.current = {
@@ -353,7 +333,6 @@ export function Bookshelf({
               onToggle={() => setOpen(i === openIndex ? null : book.id)}
               onHover={(over) => {
                 setHoverId((id) => (over ? book.id : id === book.id ? null : id));
-                if (over && i !== openIndex) sounds()?.tap();
               }}
               onSettled={() =>
                 setClosingId((id) => (id === book.id ? null : id))
@@ -533,7 +512,7 @@ function Book({
           aria-label={book.accessibleName ?? name}
           id={book.buttonId}
           title={book.accessibleName}
-          aria-pressed={open}
+          aria-pressed={open} data-sound={open ? "close" : "open"}
           onClick={onToggle}
           onPointerEnter={(e) => {
             if (e.pointerType === "mouse") onHover(true);

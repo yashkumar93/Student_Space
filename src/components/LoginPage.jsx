@@ -1,3 +1,4 @@
+import { SoundToggle } from '@/components/ui/sound';
 import React, { useRef, useState } from 'react';
 import {
   CircleAlert,
@@ -64,10 +65,13 @@ export default function LoginPage({ onLoginSuccess, theme, onToggleTheme }) {
               <span>Student Space</span>
             </div>
             <div className="portal-nav-actions">
+              <SoundToggle />
               {onToggleTheme && (
                 <button
                   type="button"
                   className="portal-nav-button portal-theme-button"
+                  data-slot="switch"
+                  aria-pressed={theme === 'dark'}
                   onClick={onToggleTheme}
                   aria-label={themeLabel}
                   title={themeLabel}

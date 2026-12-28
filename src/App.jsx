@@ -2,7 +2,6 @@ import React, { useCallback, useState, useEffect, useRef, Suspense, lazy } from 
 import { flushSync } from 'react-dom';
 import Navbar from './components/Navbar';
 import usePresentations from './lib/usePresentations';
-import installClickFeedback from './lib/clickFeedback';
 import {
   clearStoredStudentSession,
   logoutStudent,
@@ -71,7 +70,6 @@ function resolveRouteFromHash(rawHash = '') {
 }
 
 export default function App() {
-  useEffect(installClickFeedback, []);
   const [studentSession, setStudentSession] = useState(null);
   const [checkingSession, setCheckingSession] = useState(() => Boolean(readStoredStudentSession()?.token));
   const studentName = studentSession?.student?.username || '';

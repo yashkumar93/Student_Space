@@ -1,182 +1,260 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { MessagesSquare, Pin, PinOff, Send, Trash2 } from 'lucide-react';
-import './StudentChat.css';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Download, FileText, MessagesSquare, Pin, PinOff, Trash2 } from 'lucide-react';
+import { ChatThread } from './chat-thread';
 import StudentAvatar from './StudentAvatar';
 import { callSessionRpc, isStudentAuthError } from '../lib/supabase';
+import { toast } from './ui/toast';
+import './StudentChat.css';
 
-const timestamp = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const accepted = 'image/png,image/jpeg,image/gif,image/webp,application/pdf,text/plain';
+const empty = { messages: [], presence: [] };
 
-async function roomAction(token, payload) {
-  const calls = {
-    read: ['read_student_chat', {}],
-    send: ['post_student_chat', { p_body: payload.body, p_request_id: payload.requestId }],
-    pin: ['pin_student_chat', { p_id: payload.id, p_pinned: payload.pinned }],
-    del: ['delete_student_chat', { p_id: payload.id }],
-  };
-  const [name, args] = calls[payload.action];
-  const { data, error } = await callSessionRpc(name, args, token);
-  return { data: error ? { message: error.code === 'PZ001' ? error.message : error.code === 'PGRST202' ? 'The student chat database setup is pending.' : 'Could not reach student chat.' } : data,
-    status: isStudentAuthError(error) ? 401 : undefined, error };
+function encodeFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read the attachment.'));
+    reader.onload = () => resolve({ name: file.name, mime: file.type, data: reader.result.split(',')[1] });
+    reader.readAsDataURL(file);
+  });
 }
 
-function Composer({ onSend }) {
-  const [draft, setDraft] = useState('');
-  const [sending, setSending] = useState(false);
-  async function submit(event) {
-    event.preventDefault();
-    const body = draft.trim();
-    if (!body || sending) return;
-    setSending(true);
+// Fetch private content only when a preview enters the viewport or a file is requested.
+function Attachment({ file, className, rpc }) {
+  const link = useRef(null);
+  const [preview, setPreview] = useState('');
+  const [busy, setBusy] = useState(false);
+  const { messageId, ordinal, mime, name, size } = file;
+  const load = useCallback(async () => {
+    const encoded = await rpc('chat_file', { id: messageId, ordinal });
+    if (!encoded) throw new Error('This file is no longer available.');
+    const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
+    return URL.createObjectURL(new Blob([bytes], { type: mime }));
+  }, [rpc, messageId, ordinal, mime]);
+
+  useEffect(() => {
+    if (file.kind !== 'image') return;
+    let active = true;
+    let url;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      load().then(src => {
+        if (!active) return URL.revokeObjectURL(src);
+        url = src;
+        setPreview(src);
+      }).catch(() => { if (active) setPreview(''); });
+    });
+    observer.observe(link.current);
+    return () => {
+      active = false;
+      observer.disconnect();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [file.kind, load]);
+
+  async function download() {
+    setBusy(true);
     try {
-      if (await onSend(body)) setDraft('');
-    } finally {
-      setSending(false);
-    }
+      const url = preview || await load();
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      a.click();
+      if (!preview) setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch (error) {
+      toast({ state: 'error', message: error.message });
+    } finally { setBusy(false); }
   }
-  return <form className="room-compose" onSubmit={submit}>
-    <input aria-label="Message your classmates" placeholder="Message your classmates…" maxLength={1000}
-      value={draft} readOnly={sending} onChange={e => setDraft(e.target.value)} />
-    <button aria-label="Send message" disabled={sending || !draft.trim()}><Send size={18} /></button>
-  </form>;
+
+  return <button type="button" className={className} ref={link} disabled={busy}
+    aria-label={'Download ' + name} title={name} onClick={download}>
+    {preview ? <img src={preview} alt={name} /> : <>
+      <FileText size={18} />
+      <span className="room-filename">{name}<small>{Math.ceil(size / 1024)} KB</small></span>
+      <Download size={15} />
+    </>}
+  </button>;
+}
+
+function threadData({ messages, presence }, student) {
+  const people = new Map();
+  const typing = [];
+  const readBy = {};
+  for (const person of presence) {
+    const id = String(person.id);
+    people.set(id, { id, name: person.name });
+    if (person.typing) typing.push(id);
+    if (person.seen) readBy[id] = String(person.seen);
+  }
+  const items = messages.map(row => {
+    const id = String(row.id);
+    const authorId = String(row.author_id);
+    const profile = { id: authorId, avatar_color: row.avatar_color, avatar_variant: row.avatar_variant };
+    people.set(authorId, { id: authorId, name: row.username, portrait: <StudentAvatar student={profile} size={28} /> });
+    return {
+      id, authorId, text: row.body, createdAt: row.created_at, reactions: row.reactions ?? [],
+      attachments: row.files?.map(file => ({
+        ...file, id: id + '-' + file.ordinal, messageId: id,
+        kind: file.mime.startsWith('image/') ? 'image' : 'file',
+      })),
+      status: authorId === String(student.id) ? 'sent' : undefined,
+    };
+  });
+  return { participants: [...people.values()], typing, readBy, messages: items };
 }
 
 export default function StudentChat({ session, onExpired }) {
-  const [rows, setRows] = useState(null);
-  const [deletingId, setDeletingId] = useState(null);
-  const [readError, setReadError] = useState('');
-  const [sendError, setSendError] = useState('');
+  const { token, student } = session;
+  const isAdmin = student.can_manage_links === true;
+  const [room, setRoom] = useState(null);
+  const [error, setError] = useState('');
+  const [pending, setPending] = useState([]);
   const [revision, refresh] = useState(0);
-  const isAdmin = session.student?.can_manage_links === true;
-  const retry = useRef(null);
+  const following = useRef(true);
+  const last = useRef(null);
+  const typingUntil = useRef(0);
   const expired = useRef(onExpired);
   expired.current = onExpired;
-  const feed = useRef(null);
-  const follow = useRef(true);
+  const reload = useCallback(() => refresh(n => n + 1), []);
+  const rpc = useCallback(async (name, data, args = { p_data: data }) => {
+    const result = await callSessionRpc(name, args, token);
+    if (isStudentAuthError(result.error)) expired.current();
+    if (result.error) {
+      const { code, message } = result.error;
+      const fallback = code === 'PGRST202'
+        ? 'Student chat needs the latest database migration.'
+        : 'Could not connect to student chat. Please retry.';
+      throw Object.assign(new Error(code === 'PZ001' ? message : fallback), { code });
+    }
+    return result.data;
+  }, [token]);
 
   useEffect(() => {
     let active = true;
     let timer;
     async function load() {
       if (!document.hidden) {
-        const { data, error, status } = await roomAction(session.token, { action: 'read' });
-        if (!active) return;
-        if (status === 401) return expired.current();
-        setReadError(error ? data?.message || 'Could not load messages. Reconnecting…' : '');
-        if (error?.code === 'PZ001') setRows([]);
-        if (Array.isArray(data)) setRows(data);
+        try {
+          const result = await rpc('read_chat_thread', {
+            seen: following.current && document.hasFocus() ? last.current : null,
+          });
+          if (!active) return;
+          last.current = result.messages.at(-1)?.id;
+          setRoom(result);
+          const confirmed = new Set(result.messages.map(row => row.request_id));
+          setPending(prev => prev.filter(message => !confirmed.has(message.id)));
+          setError('');
+        } catch (err) {
+          if (active) {
+            setError(err.message);
+            if (err.code === 'PZ001') setRoom(empty);
+          }
+        }
       }
-      if (active) timer = setTimeout(load, 3000);
+      if (active) timer = setTimeout(load, 2500);
     }
     load();
-    return () => { active = false; clearTimeout(timer); };
-  }, [session.token, revision]);
+    document.addEventListener('visibilitychange', reload);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', reload);
+    };
+  }, [rpc, revision, reload]);
 
-  const last = rows?.at(-1)?.id;
-  useEffect(() => {
-    if (follow.current && feed.current) feed.current.scrollTop = feed.current.scrollHeight;
-  }, [last]);
+  const data = useMemo(() => threadData(room || empty, student), [room, student]);
+  const messages = [...data.messages, ...pending];
+  const pins = room?.messages.filter(message => message.pinned) || [];
 
-  async function send(body) {
-    if (retry.current?.body !== body) retry.current = { body, id: crypto.randomUUID() };
-    setSendError('');
-    const { error, status } = await roomAction(session.token, { action: 'send', body, requestId: retry.current.id });
-    if (status === 401) return expired.current();
-    if (error) return setSendError('Could not send. Your message is ready to retry.');
-    retry.current = null;
-    follow.current = true;
-    refresh(n => n + 1);
-    return true;
+  function typing(active) {
+    const now = Date.now();
+    if (active ? now < typingUntil.current : !typingUntil.current) return;
+    typingUntil.current = active ? now + 2200 : 0;
+    void rpc('read_chat_thread', { typing: active }).catch(() => {});
   }
 
-  async function pin(row) {
-    if (!isAdmin) return;
-    const { error, status } = await roomAction(session.token, { action: 'pin', id: row.id, pinned: !row.pinned });
-    if (status === 401) return expired.current();
-    if (error) return setSendError(error.message || 'Could not update the pin. Try again.');
-    setSendError('');
-    refresh(n => n + 1);
+  async function send({ text, files }) {
+    if (files.length > 3 || files.reduce((sum, file) => sum + file.size, 0) > 2097152 ||
+      files.some(file => !file.size || !accepted.split(',').includes(file.type) || file.name.length > 200)) {
+      toast({ state: 'warning', message: 'Check your attachments', description: 'Choose up to three images, PDFs or text files. Maximum 2 MB combined.' });
+      throw new Error('Invalid files');
+    }
+    const draft = { id: crypto.randomUUID(), text: text || files.map(file => file.name).join(', '), body: text, files, authorId: String(student.id), createdAt: new Date() };
+    await post(draft);
   }
 
-  async function remove(row) {
-    if (deletingId === row.id) return;
-    if (!window.confirm('Delete this message for everyone?')) return;
-    setDeletingId(row.id);
-    const { error, status } = await roomAction(session.token, { action: 'del', id: row.id });
-    setDeletingId(null);
-    if (status === 401) return expired.current();
-    if (error) return setSendError(error.message || 'Could not delete the message. Try again.');
-    setSendError('');
-    setRows(prev => prev?.filter(item => item.id !== row.id) ?? null);
-    refresh(n => n + 1);
+  async function post(draft) {
+    function update(status) {
+      setPending(prev => {
+        const entry = { ...draft, status };
+        if (!prev.some(message => message.id === draft.id)) {
+          return status === 'sending' ? [...prev, entry] : prev;
+        }
+        return prev.map(message => message.id === draft.id ? entry : message);
+      });
+    }
+    update('sending');
+    try {
+      const files = await Promise.all(draft.files.map(encodeFile));
+      await rpc('send_chat_message', { text: draft.body, files, requestId: draft.id });
+      update('sent');
+      reload();
+    } catch (err) {
+      update('failed');
+      toast({ state: 'error', message: err.message });
+    }
   }
 
-  const pins = rows?.filter(row => row.pinned) || [];
+  async function change(name, args) {
+    try {
+      await rpc(name, null, args);
+      reload();
+    } catch (err) { toast({ state: 'error', message: err.message }); }
+  }
+
+  function react(id, emoji) {
+    const message = data.messages.find(m => m.id === id);
+    if (!message) return;
+    const reaction = message.reactions.find(r => r.emoji === emoji);
+    return change('react_student_chat', { p_data: { id, emoji, active: !reaction?.mine } });
+  }
+
+  function controls(message) {
+    if (pending.some(draft => draft.id === message.id)) return null;
+    const pinned = pins.some(row => String(row.id) === message.id);
+    const own = message.authorId === String(student.id);
+    return <div className="room-actions">
+      {isAdmin ? <button type="button" aria-label={pinned ? 'Unpin message' : 'Pin message'} aria-pressed={pinned}
+        onClick={() => change('pin_student_chat', { p_id: message.id, p_pinned: !pinned })}>
+        {pinned ? <PinOff size={14} /> : <Pin size={14} />}</button>
+        : pinned && <Pin size={14} aria-label="Pinned message" />}
+      {(own || isAdmin) && <button type="button" aria-label="Delete message for everyone" onClick={() => {
+        if (window.confirm('Delete this message for everyone?')) change('delete_student_chat', { p_id: message.id });
+      }}><Trash2 size={14} /></button>}
+    </div>;
+  }
+
   return <main className="room-page" tabIndex={-1}>
-    <header className="room-heading"><MessagesSquare aria-hidden="true" /><div>
-      <h1>Student chat</h1><p>A shared room for students in your workspace.</p>
-    </div></header>
-    {pins.length > 0 && <details className="room-pins"><summary>Pinned messages ({pins.length})</summary>
-      {pins.map(row => <p key={row.id}>
-        <StudentAvatar
-          student={{ id: row.author_id, avatar_variant: row.avatar_variant, avatar_color: row.avatar_color }}
-          size={20}
-        />
-        <strong>{row.username}</strong>
-        <span>{row.body}</span>
-      </p>)}</details>}
-    <div className="room-feed" role="log" aria-label="Class conversation" ref={feed}
-      onScroll={e => { const el = e.currentTarget; follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64; }}>
-      {!rows?.length && <p className="room-empty">{readError || (rows ? 'Start the conversation with your classmates.' : 'Loading conversation…')}</p>}
-      {rows?.map(row => {
-        const isOwn = String(row.author_id) === String(session.student.id);
-        const canDelete = isOwn || isAdmin;
-        return <article key={row.id} className="room-message" data-own={isOwn}>
-          <div className="room-message-avatar" aria-hidden="true">
-            <StudentAvatar
-              student={{ id: row.author_id, avatar_variant: row.avatar_variant, avatar_color: row.avatar_color }}
-              size={32}
-            />
-          </div>
-          <div className="room-message-content">
-            <header>
-              <strong>{isOwn ? 'You' : row.username}</strong>
-              <time dateTime={row.created_at}>{timestamp.format(new Date(row.created_at))}</time>
-              {row.pinned && !isAdmin && (
-                <span className="room-pinned-badge" title="Pinned by admin" aria-label="Pinned message">
-                  <Pin size={12} aria-hidden="true" />
-                </span>
-              )}
-              {isAdmin && (
-                <button
-                  type="button"
-                  className="room-action-btn room-pin"
-                  aria-pressed={Boolean(row.pinned)}
-                  aria-label={row.pinned ? 'Unpin message' : 'Pin message'}
-                  title={row.pinned ? 'Unpin message' : 'Pin message'}
-                  onClick={() => pin(row)}
-                >
-                  {row.pinned ? <PinOff size={15} /> : <Pin size={15} />}
-                </button>
-              )}
-              {canDelete && (
-                <button
-                  type="button"
-                  className="room-action-btn room-delete"
-                  disabled={deletingId === row.id}
-                  aria-label="Delete message for everyone"
-                  title="Delete for everyone"
-                  onClick={() => remove(row)}
-                >
-                  <Trash2 size={15} />
-                </button>
-              )}
-            </header>
-            <p>{row.body}</p>
-          </div>
-        </article>;
-      })}
-    </div>
-    {((rows?.length > 0 && readError) || sendError) && <p role="status">{sendError || readError}</p>}
-    <Composer onSend={send} />
+    <header className="room-heading">
+      <MessagesSquare size={21} aria-hidden />
+      <h1>Student chat</h1>
+      {pins.length > 0 && <details className="room-pins">
+        <summary><Pin size={14} /> Pinned ({pins.length})</summary>
+        <div>{pins.map(row => <p key={row.id}><strong>{row.username}</strong> {row.body || row.files?.[0]?.name}</p>)}</div>
+      </details>}
+    </header>
+    {!messages.length && <p className="room-empty" role="status">
+      {error || (room ? 'Start the conversation with your classmates.' : 'Loading conversation…')}
+    </p>}
+    {!!messages.length && error && <p role="alert">{error}</p>}
+    <ChatThread {...data} messages={messages} currentUserId={String(student.id)}
+      onAtBottom={value => { following.current = value; }} onTyping={typing}
+      label="Class conversation" placeholder="Message your classmates…" labels={{ send: 'Send message' }}
+      allowAttachments={false} onSend={send} onRetry={id => {
+        const draft = pending.find(item => item.id === id);
+        if (draft?.status === 'failed') void post(draft);
+      }} onReact={react}
+      renderActions={controls}
+      renderAttachment={(file, className) => <Attachment key={file.id} file={file} className={className} rpc={rpc} />} />
   </main>;
 }

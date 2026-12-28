@@ -11,6 +11,7 @@
     "test:quiz-browser": "node tests/quiz-browser.mjs"
   },
   "dependencies": {
+    "@base-ui/react": "^1.10.0",
     "@dicebear/core": "^9.4.3",
     "@dicebear/notionists": "^9.4.3",
     "@hugeicons/core-free-icons": "^4.5.0",
@@ -18,6 +19,7 @@
     "@supabase/supabase-js": "^2.117.3",
     "@tailwindcss/postcss": "^4.3.3",
     "@vercel/analytics": "^2.0.1",
+    "@web-kits/audio": "^0.2.0",
     "clsx": "^2.1.1",
     "framer-motion": "^15.0.3",
     "groq-sdk": "^1.6.0",

@@ -1,4 +1,4 @@
-﻿.assessment-library {
+.assessment-library {
   display: grid;
   gap: .65rem;
   margin-bottom: 1.5rem;
@@ -26,8 +26,3 @@
   outline: 2px solid #fafafa;
   outline-offset: 2px;
 }
-.assessment-sound { justify-self: end; }
-.assessment-sound button { padding-inline: 4px; background: var(--color-text-secondary); }
-.assessment-sound button[aria-checked="true"] { background: var(--color-accent-solid); }
-.assessment-sound button > div { background: white; }
-.assessment-sound button:focus-visible { outline: 2px solid var(--color-accent-solid); outline-offset: 3px; }

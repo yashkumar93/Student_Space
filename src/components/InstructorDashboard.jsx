@@ -1,3 +1,4 @@
+import { toast } from '@/components/ui/toast';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   BarChart3, BookOpen, Check, ChevronRight, ClipboardList, Clock3,
@@ -32,7 +33,6 @@ export default function InstructorDashboard({ session, onLogout }) {
   const [activeTab, setActiveTab] = useState('overview');
   const [query, setQuery] = useState('');
   const [showForm, setShowForm] = useState(false);
-  const [saveMessage, setSaveMessage] = useState('');
 
   async function loadDashboard() {
     setLoading(true);
@@ -62,7 +62,7 @@ export default function InstructorDashboard({ session, onLogout }) {
           <h1>Good morning, {displayName(session.student?.username)}.</h1>
           <p>Manage your learners, publish assessment briefs, and keep the class moving.</p>
         </div>
-        <button type="button" className="instructor-primary-action" onClick={() => { setShowForm(true); setSaveMessage(''); }}>
+        <button type="button" className="instructor-primary-action" onClick={() => setShowForm(true)}>
           <FilePlus2 size={18} /> Add assessment
         </button>
       </header>
@@ -82,7 +82,6 @@ export default function InstructorDashboard({ session, onLogout }) {
 
       {error && <div className="instructor-alert" role="alert">{error} <button type="button" onClick={loadDashboard}>Try again</button></div>}
 
-      {saveMessage && <p role="status">{saveMessage}</p>}
       {loading ? (
         <div className="instructor-loading" role="status"><LoaderCircle size={22} className="instructor-spin" /> Loading dashboard data…</div>
       ) : (
@@ -128,7 +127,17 @@ export default function InstructorDashboard({ session, onLogout }) {
       )}
 
       {showForm && <AssignmentEditor token={session.token} onClose={() => setShowForm(false)}
-        onSaved={message => { setShowForm(false); setSaveMessage(message); void loadDashboard(); }} />}
+        onSaved={message => {
+          setShowForm(false);
+          toast({
+            state: 'success',
+            message,
+            action: activeTab === 'overview'
+              ? { label: 'View all', run: () => setActiveTab('assessments') }
+              : undefined,
+          });
+          void loadDashboard();
+        }} />}
     </main>
   );
 }
@@ -138,8 +147,17 @@ function AssessmentList({ assessments, token, onPublished }) {
   const [editing, setEditing] = useState(null);
   async function remove(item) {
     if (!window.confirm(`Delete “${item.title}”? This removes its submissions and cannot be undone.`)) return;
-    try { await assignmentRpc('delete_assignment_form', token, { id: item.id }); onPublished(); }
-    catch (error) { window.alert(error.message || 'The assessment could not be deleted.'); }
+    try {
+      await toast.promise(assignmentRpc('delete_assignment_form', token, { id: item.id }), {
+        loading: 'Deleting assessment...',
+        success: 'Assessment deleted.',
+        error: error => error.message || 'The assessment could not be deleted.',
+      });
+    } catch {
+      // The same notification displays the server error.
+      return;
+    }
+    onPublished();
   }
   return <div className="instructor-assessment-list">{assessments.map(item =>
     <div key={item.id}>
@@ -152,7 +170,11 @@ function AssessmentList({ assessments, token, onPublished }) {
       </button>
       <div className="assignment-list-actions"><button type="button" className="instructor-text-button" onClick={() => setEditing(item)}><Edit3 size={14} /> Edit</button><button type="button" className="instructor-text-button assignment-delete" onClick={() => remove(item)}><Trash2 size={14} /> Delete</button></div>
       {open === item.id && <AssignmentReview brief={item} token={token} onPublished={onPublished} />}
-      {editing?.id === item.id && <AssessmentEditForm brief={item} token={token} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); onPublished(); }} />}
+      {editing?.id === item.id && <AssessmentEditForm brief={item} token={token} onClose={() => setEditing(null)} onSaved={() => {
+        setEditing(null);
+        toast({ state: 'success', message: 'Assessment updated.' });
+        onPublished();
+      }} />}
     </div>
   )}</div>;
 }

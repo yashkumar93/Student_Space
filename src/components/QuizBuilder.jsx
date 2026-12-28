@@ -1,3 +1,4 @@
+import { toast } from '@/components/ui/toast';
 import React, { useState } from 'react';
 import { ArrowLeft, BookOpen, Check, Eye, Plus, Shuffle, Trash2 } from 'lucide-react';
 import QuizImport from './QuizImport';
@@ -285,6 +286,7 @@ export default function QuizBuilder({ quiz, bank, session, back }) {
         questions: questions.map((q) => (q.id ? { id: q.id } : q)),
         published,
       });
+      toast({ state: 'success', message: published ? 'Quiz published.' : 'Draft saved.' });
       back();
     } catch (e) {
       report(e.message);

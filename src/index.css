@@ -1,5 +1,131 @@
 @import "tailwindcss";
 
+@theme inline {
+  --toast-morph-duration: 300ms;
+  --toast-morph-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --color-error: var(--error);
+  --color-warning: var(--warning);
+  --color-success: var(--success);
+  --color-info: var(--info);
+  --color-popover: var(--popover);
+  --color-muted-foreground: var(--color-text-secondary);
+}
+
+:root {
+  --popover: var(--color-bg-surface);
+  --error: oklch(0.5 0.21 27.3);
+  --warning: oklch(0.5 0.14 70);
+  --success: oklch(0.5 0.13 152);
+  --info: oklch(0.5 0.17 255);
+}
+
+.dark,
+:root[data-theme="dark"] {
+  --error: oklch(0.704 0.191 22.216);
+  --warning: oklch(0.704 0.15 75);
+  --success: oklch(0.704 0.15 152);
+  --info: oklch(0.704 0.15 255);
+}
+
+.toast-pill {
+  box-shadow: 0 1px 2px rgb(0 0 0 / 18%), 0 8px 24px rgb(0 0 0 / 20%), 0 0 0 1px rgb(255 255 255 / 10%);
+  transition: padding var(--toast-morph-duration) var(--toast-morph-ease);
+}
+
+.toast-detail {
+  transition: padding var(--toast-morph-duration) var(--toast-morph-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast-pill, .toast-detail {
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .toast-pill {
+    background: var(--popover);
+    backdrop-filter: none;
+  }
+}
+
+@theme inline {
+  --color-shell-fg-muted: var(--shell-fg-muted);
+  --color-shell-fg-faint: var(--shell-fg-faint);
+  --color-foreground: var(--color-text-primary);
+  --color-ring: var(--color-accent-solid);
+}
+
+:root {
+  --shell-fg-muted: #333333;
+  --shell-fg-faint: #6d6d6d;
+}
+
+.dark,
+:root[data-theme="dark"] {
+  --shell-fg-muted: #d4d4d4;
+  --shell-fg-faint: #8e8e8e;
+}
+
+.sound-slash {
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: 1.02;
+  --slash-ms: 200ms;
+  transition: stroke-dashoffset var(--slash-ms) var(--ease-out);
+}
+
+[data-muted='true'] .sound-slash {
+  stroke-dashoffset: 0;
+  --slash-ms: 260ms;
+}
+
+.sound-wave {
+  transform-box: view-box;
+  transform-origin: 11px 12px;
+  transition: opacity 130ms var(--ease-out) var(--wave-delay), transform 130ms var(--ease-out) var(--wave-delay), filter 130ms var(--ease-out) var(--wave-delay);
+}
+
+[data-muted='true'] .sound-wave {
+  opacity: 0;
+  transform: scale(0.25);
+  filter: blur(1px);
+}
+
+.sound-wave-inner {
+  --wave-delay: 45ms;
+}
+
+.sound-wave-outer {
+  --wave-delay: 20ms;
+}
+
+[data-muted='true'] .sound-wave-inner {
+  --wave-delay: 50ms;
+}
+
+[data-muted='true'] .sound-wave-outer {
+  --wave-delay: 75ms;
+}
+
+.sound-speaker {
+  --speaker-ms: 220ms;
+  --speaker-delay: 0ms;
+  transition: transform var(--speaker-ms) var(--ease-out) var(--speaker-delay);
+}
+
+[data-muted='true'] .sound-speaker {
+  transform: translateX(5.5px);
+  --speaker-ms: 260ms;
+  --speaker-delay: 80ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sound-slash, .sound-wave, .sound-speaker {
+    transition: none;
+  }
+
+}
+
 @property --theme-blind-width {
   syntax: "<length>";
   inherits: false;

@@ -1,3 +1,4 @@
+import { toast } from '@/components/ui/toast';
 ﻿import React, { useState } from 'react';
 import { Check, Shuffle, LogOut } from 'lucide-react';
 import StudentAvatar, { avatarColor, colors } from './StudentAvatar';
@@ -25,7 +26,8 @@ export default function ProfilePage({ session, onLogout, onSave }) {
     if (isStudentAuthError(error)) return onLogout();
     if (error) return setProfileMessage('Could not save your profile. Please try again.');
     onSave({ roll_number: roll.trim(), avatar_variant: variant, avatar_color: color });
-    setProfileMessage('Profile saved.');
+    setProfileMessage('');
+    toast({ state: 'success', message: 'Profile saved.' });
   }
 
   async function changePassword(event) {
