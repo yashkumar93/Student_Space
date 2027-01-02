@@ -161,9 +161,9 @@ html[data-theme-transition="blinds"]::view-transition-new(root) {
 }
 
 :root {
-  --font-sans: 'DM Sans', 'Segoe UI', sans-serif;
+  --font-sans: 'DM Sans Variable', 'Segoe UI', sans-serif;
   --font-display: 'Hedvig Letters Serif', Georgia, serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, monospace;
   --radius: 7px;
   --radius-sm: 5px;
   --radius-lg: 11px;

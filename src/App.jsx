@@ -19,7 +19,7 @@ const RequirementsSection = lazy(() => import('./components/RequirementsSection'
 const RubricSection = lazy(() => import('./components/RubricSection'));
 const Footer = lazy(() => import('./components/Footer'));
 const LandingPage = lazy(() => import('./components/LandingPage'));
-const LoginPage = lazy(() => import('./components/LoginPage'));
+import LoginPage from './components/LoginPage';
 const StudyChat = lazy(() => import('./components/StudyChat'));
 const OnlineClipboardModal = lazy(() => import('./components/OnlineClipboardModal'));
 const TrackAssessmentPage = lazy(() => import('./components/TrackAssessmentPage'));
@@ -69,12 +69,17 @@ function resolveRouteFromHash(rawHash = '') {
   return null;
 }
 
+const subscribeHydration = () => () => {};
+
 export default function App() {
+  // Use the same public shell on the server and during hydration.
+  const hydrated = React.useSyncExternalStore(subscribeHydration, () => true, () => false);
   const [studentSession, setStudentSession] = useState(null);
   const [checkingSession, setCheckingSession] = useState(() => Boolean(readStoredStudentSession()?.token));
   const studentName = studentSession?.student?.username || '';
 
   const [theme, setTheme] = useState(() => {
+    if (typeof window === 'undefined') return 'light';
     const saved = localStorage.getItem('niat_react_theme');
     if (saved) return saved;
     if (typeof window !== 'undefined' && window.matchMedia) {
@@ -429,7 +434,7 @@ export default function App() {
         if (event.detail === 0) event.currentTarget.setAttribute('data-keyboard-input', '');
       }}
     >
-      {checkingSession ? (
+      {hydrated && checkingSession ? (
         <div className="portal-auth-loading" role="status" aria-live="polite">
           <div className="portal-auth-loading-inner">
             <span>Verifying your session…</span>
@@ -439,7 +444,7 @@ export default function App() {
         <Suspense fallback={<div className="portal-auth-loading" role="status" aria-live="polite"><div className="portal-auth-loading-inner"><span>Loading sign in…</span></div></div>}>
           <LoginPage
             onLoginSuccess={handleLoginSuccess}
-            theme={theme}
+            theme={hydrated ? theme : 'light'}
             onToggleTheme={toggleTheme}
           />
         </Suspense>

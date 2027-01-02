@@ -2,10 +2,10 @@
 
 ## Sign-in configuration
 
-React posts the username and password to `/api/login`. Vite development, preview and Vercel use the same handler. Supabase verifies the password, limits each normalized username to 10 failures in a one-minute window, and issues a 30-minute portal session. The browser keeps the existing session token for session-checked feature calls. A successful login clears the failure count.
+React posts the username and password to `/api/login`. Next.js development, production and Vercel use the same handler. Supabase verifies the password, limits each normalized username to 10 failures in a one-minute window, and issues a 30-minute portal session. The browser keeps the existing session token for session-checked feature calls. A successful login clears the failure count.
 
-1. Keep `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` as the public settings. Set `SUPABASE_SECRET_KEY` from the same project in the ignored local environment file and in Vercel's server environment for each deployment. Legacy service-role JWTs use `SUPABASE_SERVICE_ROLE_KEY`. Never give either secret a `VITE_` prefix.
-2. Restart Vite after changing the local environment. For existing databases, coordinate the release of the new API and client with running `supabase-login.sql` in Supabase SQL Editor. The migration grants the server role access and removes browser access. Fresh databases get the same restrictions in `supabase-schema.sql`.
+1. Keep `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` as the public settings. Set `SUPABASE_SECRET_KEY` from the same project in the ignored local environment file and in Vercel's server environment for each deployment. Legacy service-role JWTs use `SUPABASE_SERVICE_ROLE_KEY`. Never give either secret a `NEXT_PUBLIC_` prefix.
+2. Restart Next.js after changing the local environment. For existing databases, coordinate the release of the new API and client with running `supabase-login.sql` in Supabase SQL Editor. The migration grants the server role access and removes browser access. Fresh databases get the same restrictions in `supabase-schema.sql`.
 3. Confirm a valid sign-in and an invalid password, then verify that `select has_function_privilege('anon', 'public.login_student(text,text)', 'execute')` returns false. Old clients need a refresh.
 
 ## Import questions
@@ -18,7 +18,7 @@ The Quizzes link on the workspace and Instructor Dashboard opens `#quizzes`. The
 
 1. Use an isolated Supabase staging project. Apply `supabase-schema.sql` for a fresh portal, provision test logins and the instructor, then run `supabase-quiz.sql` as the database owner. On existing Space databases apply both `supabase-quiz.sql` and `supabase-login.sql` with the updated server and configured keys. Reapply both migrations after any older base schema that replaces the login, chat or clipboard functions.
 2. Verify that `select jobname, schedule, active from cron.job where jobname='space-quiz-expiry'` returns one active job. Enable Supabase Cron and rerun the migration if necessary. The minute job finalizes abandoned attempts after the 60-second save grace period and removes event logs older than six months.
-3. Build a Vercel preview pointing the existing Vite URL and anonymous key at staging. Keep the Groq credential on the server. Use the student and instructor accounts in separate browser profiles. Check all three classroom tools from a second signed-in device while an attempt is open.
+3. Build a Vercel preview pointing the existing Supabase URL and anonymous key at staging. Keep the Groq credential on the server. Use the student and instructor accounts in separate browser profiles. Check all three classroom tools from a second signed-in device while an attempt is open.
 4. Rehearse on Windows and macOS in Chrome and Edge with one display. Test fullscreen exit, reload, the sixth violation, network recovery, a closed browser at timeout, accommodations, monitoring, export and reopen. Check the deployed CSP against the portal's other workflows.
 5. Back up production before applying the migration. Release outside exam hours after the practice run. Roll back to a client that supports the verified login endpoint. Earlier clients cannot call the restricted login RPC. Resolve any open attempts before rolling back the UI.
 

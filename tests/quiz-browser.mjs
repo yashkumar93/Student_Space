@@ -1,26 +1,25 @@
 import { chromium } from 'playwright-core';
-import { preview } from 'vite';
+import { startPortal } from './next-server.mjs';
 import assert from 'node:assert/strict';
 import { setup, sample, student, admin } from './quiz-db.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
-process.env.VITE_SUPABASE_URL = 'https://quiz.invalid';
-process.env.VITE_SUPABASE_ANON_KEY = 'local-tests-only';
+process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://quiz.invalid';
+process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'local-tests-only';
 process.env.SUPABASE_SECRET_KEY = 'sb_secret_local_test_only';
 const { db, rpc, login } = await setup();
-// Exercise the real Vite route. Only replace the server's PostgREST transport.
-const originalFetch = globalThis.fetch;
-globalThis.fetch = async (url, options) => {
+// Use the fixture database for the login handler in the browser scenario.
+const { createLoginHandler } = await import('../server/login.js');
+const fixtureLogin = createLoginHandler(process.env, async (url, options) => {
   assert.equal(String(url), 'https://quiz.invalid/rest/v1/rpc/login_student');
   assert.equal(options.headers.apikey, process.env.SUPABASE_SECRET_KEY);
   assert.equal(options.headers.Authorization, undefined);
   const { p_username, p_password } = JSON.parse(options.body);
   return Response.json(await login(p_username, p_password));
-};
-const server = await preview({ preview: { host: '127.0.0.1', port: 3192, open: false } });
-globalThis.fetch = originalFetch;
-const address = server.resolvedUrls.local[0];
+});
+const server = await startPortal(3192);
+const address = server.address;
 const quiz = await rpc('quiz_admin_save', admin, sample);
 const browser = await chromium.launch({ channel: process.env.QUIZ_BROWSER || 'chrome', headless: true });
 const page = await browser.newPage({
@@ -34,6 +33,13 @@ page.on('pageerror', (e) => console.error(e.message));
 async function routePortal(route) {
   const request = route.request(),
     url = request.url();
+  if (url === address + 'api/login') {
+    const headers = {};
+    let body;
+    const res = { setHeader(name, value) { headers[name] = value; }, end(value) { body = value; } };
+    await fixtureLogin({ method: request.method(), headers: request.headers(), body: request.postData() }, res);
+    return route.fulfill({ status: res.statusCode, headers, body });
+  }
   if (url.startsWith(address)) return route.continue();
   if (!url.includes('/rest/v1/rpc/')) return route.abort();
   const name = url.split('/').pop();
@@ -309,7 +315,10 @@ try {
   await instructor.route('**/rpc/quiz_admin_end', (route) =>
     route.fulfill({ status: 400, json: { message: 'Please try again.' } }), { times: 1 });
   await slide(1);
-  await instructor.getByRole('alert').filter({ hasText: 'Please try again.' }).waitFor();
+  await instructor.getByRole('alert').filter({ hasText: 'Please try again.' }).waitFor().catch(async error => {
+    console.error('End requests:', endRequests, await instructor.locator('main').innerText());
+    throw error;
+  });
   await slide(1);
   await instructor.getByRole('heading', { name: 'Quiz results' }).waitFor();
   assert.equal(endRequests, 2);
@@ -351,10 +360,11 @@ try {
   await mobile.close();
   console.log('Quiz browser checks passed.');
 } catch (e) {
+  process.exitCode = 1;
   console.error((await page.locator('body').innerText()).slice(0, 1000));
   throw e;
 } finally {
   await browser.close();
-  await server.httpServer.close();
+  await server.close();
   await db.close();
 }

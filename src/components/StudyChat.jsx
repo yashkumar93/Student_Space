@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { MessageCircle, Send, X } from 'lucide-react';
+import TinyAsrVoiceButton from './TinyAsrVoiceButton';
 import './StudyChat.css';
 
 export default function StudyChat({ token }) {
@@ -41,7 +42,7 @@ export default function StudyChat({ token }) {
         {messages.map((item, index) => <p key={index}><strong>{item.who}</strong>{item.text}</p>)}
         {busy && <p>Thinking…</p>}
       </div>
-      <form onSubmit={ask}><input autoFocus aria-label="Your question" maxLength={1500} placeholder="Ask a question…" value={question} onChange={e => setQuestion(e.target.value)}/><button disabled={busy || !question.trim()} aria-label="Send question"><Send size={18}/></button></form>
+      <form onSubmit={ask}><TinyAsrVoiceButton className="study-voice" onTranscript={value => setQuestion(draft => [draft, value].filter(Boolean).join(' ').slice(0, 1500))} /><input autoFocus aria-label="Your question" maxLength={1500} placeholder="Ask a question…" value={question} onChange={e => setQuestion(e.target.value)}/><button disabled={busy || !question.trim()} aria-label="Send question"><Send size={18}/></button></form>
     </section>}
     <button className="study-launch" ref={launcher} aria-expanded={open} onClick={() => setOpen(!open)}><MessageCircle size={18}/> Study chat</button>
   </div>;

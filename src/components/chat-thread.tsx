@@ -6,6 +6,7 @@ import type { ClipboardEvent as ReactClipboardEvent, DragEvent as ReactDragEvent
 import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion } from "motion/react";
 import type { Transition } from "motion/react";
 import { ArrowDown, ArrowUp, File, Paperclip, RotateCw, SmilePlus, X } from 'lucide-react';
+import TinyAsrVoiceButton from './TinyAsrVoiceButton';
 import styles from "./chat-thread.module.css";
 
 export interface ChatParticipant {
@@ -171,6 +172,7 @@ export interface ChatThreadProps {
   /** Words for localization. Leave out any key to keep its English default. */
   labels?: ChatThreadLabels;
   className?: string;
+  voiceInput?: boolean;
 }
 
 type Row =
@@ -290,12 +292,13 @@ export interface ChatComposerProps {
   /** Words for localization. Leave out any key to keep its English default. */
   labels?: ChatComposerLabels;
   className?: string;
+  voiceInput?: boolean;
 }
 
 export interface ChatComposerHandle { focus: () => void }
 
 /** The message box on its own: autosizing text, attachments by button, paste, or drop, and a send button that morphs when there is something to send. */
-export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(function ChatComposer({ onSend, onTyping, placeholder = "Message", allowAttachments = true, accept, disabled, labels, className }, ref) {
+export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(function ChatComposer({ onSend, onTyping, placeholder = "Message", allowAttachments = true, accept, disabled, labels, className, voiceInput = false }, ref) {
   const t = withDefaults(COMPOSER_LABELS, labels);
   const reduced = !!useReducedMotion();
   const [text, setText] = useState("");
@@ -365,6 +368,10 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
     setDragging(false);
     add(event.dataTransfer.files);
   };
+  const voiceText = (value: string) => {
+    setText(draft => [draft, value].filter(Boolean).join(' ').slice(0, 1000));
+    onTyping?.(true);
+  };
 
   const tray = reduced ? { opacity: 0 } : { opacity: 0, scale: .9, filter: `blur(${blur.subtle}px)` };
 
@@ -395,6 +402,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
         <button type="button" className={styles.attach} aria-label={t.attach} disabled={disabled || sending} onClick={() => pickerRef.current?.click()}><Paperclip size={18} /></button>
         <input ref={pickerRef} type="file" multiple accept={accept} hidden onChange={event => { add(event.target.files); event.target.value = ""; }} />
       </>}
+      {voiceInput && <TinyAsrVoiceButton className={styles.voice} onTranscript={voiceText} />}
       <div className={styles.box}>
       <motion.div className={styles.field} style={{ height }}>
         <div ref={mirrorRef} className={styles.mirror} aria-hidden="true">{text}{"\u200b"}</div>
@@ -422,7 +430,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
 export const ChatThread = forwardRef<ChatThreadHandle, ChatThreadProps>(function ChatThread({
   participants, currentUserId, renderActions, renderAttachment, onAtBottom, onTyping, messages: messagesProp, defaultMessages, typing = [], readBy, onSend, onReact, onRetry,
   reactions = DEFAULT_REACTIONS, placeholder = "Message", composer = true, allowAttachments = true, accept,
-  groupWindow = 5 * 60_000, locale = "en-US", label = "Conversation", labels, className,
+  groupWindow = 5 * 60_000, locale = "en-US", label = "Conversation", labels, className, voiceInput = false,
 }, ref) {
   const t = useMemo(() => withDefaults({ ...THREAD_LABELS, today: relativeDay(locale, 0), yesterday: relativeDay(locale, -1) }, labels), [labels, locale]);
   const reduced = !!useReducedMotion();
@@ -671,7 +679,7 @@ export const ChatThread = forwardRef<ChatThreadHandle, ChatThreadProps>(function
         </motion.div>}
       </AnimatePresence>
     </div>
-    {composer && <ChatComposer ref={composerRef} onSend={send} onTyping={onTyping} placeholder={placeholder} allowAttachments={allowAttachments} accept={accept} labels={t} />}
+    {composer && <ChatComposer ref={composerRef} onSend={send} onTyping={onTyping} placeholder={placeholder} allowAttachments={allowAttachments} accept={accept} labels={t} voiceInput={voiceInput} />}
   </div>;
 });
 

@@ -38,8 +38,8 @@ export function createStudyHandler(env) {
     const apiKey = env.GROQ_API_KEY?.trim();
     if (!apiKey) return reply(503, 'The study assistant needs a Groq API key. Contact the portal administrator.');
     try {
-      const auth = await fetch(new URL('/rest/v1/rpc/reserve_study_question', env.VITE_SUPABASE_URL), {
-        method: 'POST', headers: { apikey: env.VITE_SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+      const auth = await fetch(new URL('/rest/v1/rpc/reserve_study_question', env.NEXT_PUBLIC_SUPABASE_URL), {
+        method: 'POST', headers: { apikey: env.NEXT_PUBLIC_SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
         body: JSON.stringify({ p_session_token: token }),
       });
       const allowed = await auth.json();

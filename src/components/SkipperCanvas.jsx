@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import gsap from 'gsap';
 import spriteSheet from '../../assets/open-peeps.png';
+import { preload } from 'react-dom';
 
 const config = {
   rows: 15,
@@ -108,6 +109,7 @@ class Peep {
 }
 
 export default function SkipperCanvas({ className = '' }) {
+  preload(spriteSheet.src, { as: 'image', fetchPriority: 'low' });
   const canvasRef = useRef(null);
 
   useEffect(() => {
@@ -217,8 +219,12 @@ export default function SkipperCanvas({ className = '' }) {
       render();
     };
 
-    const render = () => {
+    let lastDraw = -Infinity;
+    const render = (time) => {
       if (!isMounted || !ctx || !canvas) return;
+      // Keep the decorative crowd at 30 fps even on high refresh displays.
+      if (time !== undefined && time - lastDraw < 1 / 30 - 0.001) return;
+      lastDraw = time ?? -Infinity;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.save();
       ctx.scale(pixelRatio, pixelRatio);
@@ -253,7 +259,7 @@ export default function SkipperCanvas({ className = '' }) {
     };
 
     img.onload = init;
-    img.src = spriteSheet;
+    img.src = spriteSheet.src || spriteSheet;
 
     return () => {
       isMounted = false;

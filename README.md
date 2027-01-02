@@ -1,6 +1,6 @@
 ﻿# Student Space
 
-Student Space is a student and instructor portal for coursework, classroom collaboration, and assessments. It combines course guides, assignment and lab resources, profile tools, and a shared classroom workspace. Supabase provides authenticated data access and PostgreSQL-backed workflows. Vite runs the local app and API middleware, while Vercel serves the production frontend and serverless endpoints.
+Student Space is a student and instructor portal for coursework, classroom collaboration, and assessments. It combines course guides, assignment and lab resources, profile tools, and a shared classroom workspace. Supabase provides authenticated data access and PostgreSQL-backed workflows. Next.js serves the workspace and API routes locally and on Vercel.
 
 ## What the portal includes
 
@@ -22,7 +22,7 @@ Instructors are identified by the database role stored for their student account
 
 ## Technology
 
-- React 19 and Vite 6
+- React 19 and Next.js 16
 - Supabase PostgreSQL, session-checked RPCs, Row Level Security, and Realtime Broadcast
 - Vercel serverless handlers for login and the Study Assistant
 - Groq SDK for assistant responses
@@ -32,7 +32,7 @@ Instructors are identified by the database role stored for their student account
 
 ## Requirements
 
-- Node.js 20 or newer and npm
+- Node.js 20.9 or newer and npm
 - A Supabase project for authenticated features
 - Google Chrome for the browser test script. Microsoft Edge can be selected with `QUIZ_BROWSER=msedge`.
 - A Groq API key for Study Assistant replies
@@ -48,13 +48,13 @@ Instructors are identified by the database role stored for their student account
 2. Create `.env.local` in the project root. This file is ignored by Git.
 
    ```dotenv
-   VITE_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
-   VITE_SUPABASE_ANON_KEY=YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY
+   NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
+   NEXT_PUBLIC_SUPABASE_ANON_KEY=YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY
    SUPABASE_SECRET_KEY=YOUR_SERVER_SIDE_SECRET_KEY
    GROQ_API_KEY=YOUR_GROQ_API_KEY
    ```
 
-   The public Supabase URL and anon or publishable key are used by the browser for session-checked RPC requests. `SUPABASE_SECRET_KEY` is used by the server login handler and must never be given a `VITE_` prefix. Older Supabase service-role JWT keys are also accepted through `SUPABASE_SERVICE_ROLE_KEY`.
+   The public Supabase URL and anon or publishable key are used by the browser for session-checked RPC requests. `SUPABASE_SECRET_KEY` is used by the server login handler and must never be given a `NEXT_PUBLIC_` prefix. Older Supabase service-role JWT keys are also accepted through `SUPABASE_SERVICE_ROLE_KEY`.
 
 3. Prepare the Supabase database as described under [Database setup](#database-setup).
 
@@ -64,19 +64,19 @@ Instructors are identified by the database role stored for their student account
    npm run dev
    ```
 
-   Open the URL printed by Vite. The configured Vite port is `3000`. Local middleware exposes `POST /api/login` and `POST /api/chat` using the same handlers as Vercel.
+   Open the URL printed by Next.js (default port 3000). Next.js exposes `POST /api/login` and `POST /api/chat` using the same handlers as Vercel.
 
 ## Environment variables
 
 | Variable | Required for | Browser visible | Description |
 | --- | --- | --- | --- |
-| `VITE_SUPABASE_URL` | Authenticated portal features | Yes | Supabase project URL |
-| `VITE_SUPABASE_ANON_KEY` | Authenticated portal features | Yes | Supabase anon or publishable key |
+| `NEXT_PUBLIC_SUPABASE_URL` | Authenticated portal features | Yes | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Authenticated portal features | Yes | Supabase anon or publishable key |
 | `SUPABASE_SECRET_KEY` | Login API | No | Server credential for the restricted login RPC |
 | `SUPABASE_SERVICE_ROLE_KEY` | Optional legacy login configuration | No | Alternative accepted by the login handler when the secret key is unset |
 | `GROQ_API_KEY` | Study Assistant | No | Server-side Groq credential |
 
-Do not put secret keys in variables prefixed with `VITE_`. Set values in Vercel's project environment for deployed environments and redeploy after changing them.
+Do not put secret keys in variables prefixed with `NEXT_PUBLIC_`. Set values in Vercel's project environment for deployed environments and redeploy after changing them.
 
 ## Database setup
 
@@ -122,9 +122,9 @@ Routes are selected through the URL hash.
 ## Commands
 
 ```bash
-npm run dev             # Run Vite development server and local API middleware
-npm run build           # Build production assets into dist/
-npm run preview         # Preview the built app with local API middleware
+npm run dev             # Run the Next.js development server
+npm run build           # Build the Next.js production app into .next/
+npm run preview         # Start the production server (alias for npm start)
 npm test                # Run Node tests, SQL/PGlite workflows, and concurrency checks
 npm run test:quiz-browser # Run the Chrome quiz browser workflow
 node tests/student-chat-browser.mjs # Test two chat sessions against local Postgres
@@ -132,18 +132,18 @@ node tests/assignments-browser.mjs # Run assignment browser workflow
 node tests/quiz-local-load.mjs     # Run a local 50-student quiz load exercise
 ```
 
-The browser tests use PGlite fixtures and synthetic local student sessions. They are functional local checks, not measurements of hosted Supabase or Vercel capacity. `npm run test:quiz-browser` expects an installed Chrome browser. Run `npm run build` before it so it checks the generated application bundle.
+The browser tests use PGlite fixtures and synthetic local student sessions. They are functional local checks, not measurements of hosted Supabase or Vercel capacity. `npm run test:quiz-browser` expects an installed Chrome browser. Run `npm run build` before running the browser suites against the Next.js production build.
 
 For a staging quiz load test using k6, follow `QUIZZES.md`. It requires disposable, valid staging sessions and creates real attempts in the staging database. Do not use production student sessions for load testing.
 
 ## Deploy to Vercel
 
-The repository's `vercel.json` configures Vite with `npm run build` and `dist` as the output directory. Add the Supabase URL, public key, server-side secret, and Groq API key to the appropriate Vercel environments. Apply required database migrations separately, then deploy and verify login, role-gated instructor screens, and authenticated RPC access.
+The repository's `vercel.json` selects the Next.js preset. Use the framework default for the output directory. Add the Supabase URL, public key, server-side secret, and Groq API key to the appropriate Vercel environments. Apply required database migrations separately, then deploy and verify login, role-gated instructor screens, and authenticated RPC access.
 
 ## Project layout
 
 ```text
-api/                  Vercel handlers for login and Study Assistant chat
+pages/api/            Next.js handlers for login and Study Assistant chat
 server/               Shared login, chat, provider, and study context handlers
 src/App.jsx           App routes, session lifecycle, and workspace view selection
 src/components/       Student, instructor, quiz, poll, chat, and builder interfaces

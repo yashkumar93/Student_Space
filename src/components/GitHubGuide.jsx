@@ -180,7 +180,7 @@ ${(project?.mustHavesList || []).map((m) => `- [x] ${m}`).join('\n')}
 ${(project?.learningOutcomesList || []).map((l) => `- ${l}`).join('\n')}
 
 ## Tech Stack
-- **Frontend:** HTML5, CSS3, JavaScript (or React / Vite / Next.js)
+- **Frontend:** HTML5, CSS3, JavaScript (or React / Next.js)
 - **AI & Logic:** Generative AI prompt engineering, external APIs, state management
 - **Deployment:** Vercel / Netlify / GitHub Pages (Deploy anywhere with zero restrictions!)
 
@@ -195,7 +195,7 @@ ${(project?.learningOutcomesList || []).map((l) => `- ${l}`).join('\n')}
    \`\`\`
 3. Open \`index.html\` directly in your browser, or run your local dev server:
    \`\`\`bash
-   # If using npm / Vite:
+   # If using npm:
    npm install
    npm run dev
    \`\`\`

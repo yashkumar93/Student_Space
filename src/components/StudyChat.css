@@ -6,6 +6,12 @@
 .study-log p { margin-bottom: .85rem; font-size: .9rem; }
 .study-log strong { display: block; font-size: .78rem; }
 .study-chat form { border-top: 1px solid var(--color-border-default); }
+.study-voice { display: grid; width: 2rem; height: 2rem; flex: none; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--color-text-secondary); }
+.study-voice:hover, .study-voice[data-state="loading"], .study-voice[data-state="stopping"] { background: var(--color-bg-surface-alt); color: var(--color-accent-solid); }
+.study-voice[data-state="recording"] { background: color-mix(in srgb, var(--color-accent-solid) 18%, transparent); color: var(--color-accent-solid); }
+.study-voice:active { transform: scale(.94); }
+.tiny-asr-spin { animation: tiny-asr-spin .9s linear infinite; }
+@keyframes tiny-asr-spin { to { transform: rotate(360deg); } }
 .study-chat input { flex: 1; min-width: 0; background: var(--color-bg-surface); color: inherit; }
 .study-chat button { cursor: pointer; }
 .study-chat button:disabled { opacity: .45; }

@@ -6,8 +6,8 @@ jobs:
   test:
     runs-on: windows-latest
     env:
-      VITE_SUPABASE_URL: https://quiz.invalid
-      VITE_SUPABASE_ANON_KEY: local-tests-only
+      NEXT_PUBLIC_SUPABASE_URL: https://quiz.invalid
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: local-tests-only
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

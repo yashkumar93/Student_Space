@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createLoginHandler } from '../server/login.js';
 import { setup } from './quiz-db.mjs';
 
-const env = { VITE_SUPABASE_URL: 'https://quiz.invalid', SUPABASE_SECRET_KEY: 'sb_secret_local_only' };
+const env = { NEXT_PUBLIC_SUPABASE_URL: 'https://quiz.invalid', SUPABASE_SECRET_KEY: 'sb_secret_local_only' };
 const valid = { username: ' Maya Shah ', password: ' example ' };
 async function post(handler, body = valid, headers = {}) {
   const req = { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body };

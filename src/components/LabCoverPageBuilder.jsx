@@ -3,7 +3,7 @@ import { CheckCircle2, CircleAlert, Download, Eye, LoaderCircle, Maximize2, Pape
 import { fitCoverContent, saveLabCoverPdf } from '../lib/labCoverPdf';
 import './LabCoverPageBuilder.css';
 
-const LOGO_SRC = `${import.meta.env.BASE_URL}geeta-university-logo.png`;
+const LOGO_SRC = '/geeta-university-logo.png';
 const DEFAULT_COLORS = { navy: '#1E2D6B', orange: '#F15A22' };
 const COVER_FONTS = 'https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Source+Serif+4:wght@400;600&display=swap';
 const COVER_VIEWS = [

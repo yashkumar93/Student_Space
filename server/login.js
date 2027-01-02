@@ -1,6 +1,6 @@
 const maxBytes = 8192;
 
-// Vercel supplies a parsed body. Vite passes a Node request stream.
+// Accept either a parsed body or the raw Next.js request stream.
 async function readCredentials(req) {
   let body = req.body;
   if (body === undefined) {
@@ -25,7 +25,7 @@ async function readCredentials(req) {
 }
 
 export function createLoginHandler(env, request = fetch) {
-  const base = env.VITE_SUPABASE_URL?.trim();
+  const base = env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const key = env.SUPABASE_SECRET_KEY?.trim() || env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   return async function login(req, res) {
     res.setHeader('Cache-Control', 'no-store');
@@ -45,7 +45,7 @@ export function createLoginHandler(env, request = fetch) {
     if (Number(req.headers['content-length']) > maxBytes) return send(413, { error: 'Request too large.' });
     const credentials = await readCredentials(req).catch(() => null);
     if (!credentials) return send(400, { error: 'Check your username and password.' });
-    if (!base?.startsWith('https://') || !key || key === env.VITE_SUPABASE_ANON_KEY ||
+    if (!base?.startsWith('https://') || !key || key === env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
         (!key.startsWith('sb_secret_') && !key.startsWith('eyJ'))) return unavailable();
 
     try {

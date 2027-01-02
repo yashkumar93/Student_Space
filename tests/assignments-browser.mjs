@@ -3,12 +3,12 @@ import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
-import { preview } from 'vite';
+import { startPortal } from './next-server.mjs';
 import { setup, admin, student } from './quiz-db.mjs';
 
 const { db, rpc } = await setup();
-const server = await preview({ preview: { host: '127.0.0.1', port: 3193, open: false } });
-const address = server.resolvedUrls.local[0];
+const server = await startPortal(3193);
+const address = server.address;
 let browser;
 try {
   await db.exec(readFileSync('supabase-assignments.sql', 'utf8'));
@@ -151,6 +151,6 @@ try {
   console.log('Passed instructor draft and publish, student mobile view, upload, persisted receipt and instructor download.');
 } finally {
   await browser?.close();
-  await new Promise(resolve => server.httpServer.close(resolve));
+  await server.close();
   await db.close();
 }

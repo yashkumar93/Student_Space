@@ -250,7 +250,7 @@ export default function StudentChat({ session, onExpired }) {
     <ChatThread {...data} messages={messages} currentUserId={String(student.id)}
       onAtBottom={value => { following.current = value; }} onTyping={typing}
       label="Class conversation" placeholder="Message your classmates…" labels={{ send: 'Send message' }}
-      allowAttachments={false} onSend={send} onRetry={id => {
+      allowAttachments={false} voiceInput onSend={send} onRetry={id => {
         const draft = pending.find(item => item.id === id);
         if (draft?.status === 'failed') void post(draft);
       }} onReact={react}

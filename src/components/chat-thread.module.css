@@ -346,6 +346,16 @@
 :root .inputRow .box, :root .composer[data-dragging] .box { border: 0; border-radius: calc(var(--row-radius) - var(--row-inset)); background: transparent; }
 :root .inputRow .field { border-radius: calc(var(--row-radius) - var(--row-inset)); }
 :root .composer .inputRow .attach { width: var(--control-height-sm); height: var(--control-height-sm); min-height: var(--control-height-sm); margin: 0; color: var(--text-muted); }
+:root .voice {
+  display: grid; width: var(--control-height-sm); height: var(--control-height-sm); flex: none; place-items: center; margin: 0;
+  border: 0; border-radius: 50%; background: transparent; color: var(--text-muted); cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard), transform var(--duration-fast) var(--ease-standard);
+}
+:root .voice:hover, :root .voice[data-state="loading"], :root .voice[data-state="stopping"] { background: var(--surface-muted); color: var(--accent); }
+:root .voice[data-state="recording"] { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+:root .voice:active { transform: scale(var(--press-scale-icon)); }
+:root .voice[data-state="loading"] svg, :root .voice[data-state="stopping"] svg { animation: tiny-asr-spin .9s linear infinite; }
+@keyframes tiny-asr-spin { to { transform: rotate(360deg); } }
 :root .inputRow .attach + input + .box .textarea,
 :root .inputRow .attach + input + .box .mirror { padding-left: 6px; }
 :root .inputRow .mirror, :root .inputRow .textarea { padding-block: 6px; }

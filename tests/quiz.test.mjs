@@ -205,7 +205,7 @@ test('Study Assistant refuses an open quiz before contacting the provider', asyn
     Response.json({ code: 'PZ001' }, { status: 400 }),
   );
   let status;
-  await createStudyHandler({ GROQ_API_KEY: 'test', VITE_SUPABASE_URL: 'https://quiz.invalid' })(
+  await createStudyHandler({ GROQ_API_KEY: 'test', NEXT_PUBLIC_SUPABASE_URL: 'https://quiz.invalid' })(
     { method: 'POST', body: { question: 'What is HTML?' }, headers: { authorization: 'Bearer ' + student } },
     {
       writeHead: (code) => {

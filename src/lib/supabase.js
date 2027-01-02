@@ -1,5 +1,5 @@
-const rawUrl = import.meta.env.VITE_SUPABASE_URL;
-const rawKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const rawUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const rawKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
 const supabaseUrl = (rawUrl || '').trim();
 const supabaseAnonKey = (rawKey || '').trim();

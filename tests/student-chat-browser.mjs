@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
-import { preview } from 'vite';
+import { startPortal } from './next-server.mjs';
 import { setup, admin, student } from './quiz-db.mjs';
 
 const { db, rpc } = await setup();
-const server = await preview({ preview: { host: '127.0.0.1', port: 3297, open: false } });
-const address = server.resolvedUrls.local[0];
+const server = await startPortal(3297);
+const address = server.address;
 const errors = [];
 let browser;
 try {
@@ -102,6 +102,6 @@ try {
 
 } finally {
   await browser?.close();
-  await new Promise(resolve => server.httpServer.close(resolve));
+  await server.close();
   await db.close();
 }
